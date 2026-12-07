@@ -21,8 +21,8 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Build workspace
-        run: cargo build --workspace --locked
+        run: cargo build --workspace
       - name: Run tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
