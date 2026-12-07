@@ -2,7 +2,7 @@ name: Deploy chirp-bridge to GitHub Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feature/**"]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +27,11 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Validate embedded JavaScript and mirrored client
+        run: |
+          python3 -c "import re; s=open('index.html').read(); m=re.search(r'<script>(.*?)</script>', s, re.S); assert m, 'inline script missing'; open('/tmp/chirp-inline.js','w').write(m.group(1))"
+          node --check /tmp/chirp-inline.js
+          cmp -s index.html client/index.html
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
