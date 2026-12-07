@@ -30,7 +30,7 @@
     <h1>chirp-bridge</h1><span id="status" class="badge">OFFLINE</span><span id="p2pStatus" class="badge">P2P 0</span>
     <button id="btnSerial">OTG</button><button id="btnWs">WS</button><button id="btnRtcToggle">WebRTC</button>
     <select id="bandRoute" aria-label="band route"><option value="1,3">433 ↔ 915 MHz</option><option value="3,5">915 MHz ↔ 5 GHz</option><option value="3,6">915 MHz ↔ 6 GHz</option></select>
-    <button id="btnSync">Sync</button><button id="btnPrint">Print</button><button id="btnSOS">SOS</button>
+    <button id="btnSync">Sync</button><button id="btnPrint">Print</button><button id="btnSOS">SOS</button><button id="btnGames">🎮 Games</button>
   </header>
   <section id="rtcDrawer">
     <div class="row"><button id="btnCreateOffer">1. Offer</button><button id="btnAcceptRemote">2. Apply SDP</button><button id="btnScanQr">Scan QR</button><button id="btnCopySdp">Copy SDP</button></div>
@@ -38,12 +38,16 @@
   </section>
   <main><section id="log"><div class="msg"><span class="meta">READY</span> Offline-first terminal loaded. Select OTG, WS, or WebRTC when a bridge is available.</div></section><aside><canvas id="waterfall" width="220" height="374"></canvas><div id="map"></div></aside></main>
   <footer><button id="btnAttach">+Img/File</button><input id="fileInput" type="file" hidden><button id="btnMic">PTT</button><input id="txInput" placeholder="Message" autocomplete="off"><button id="btnSend">TX</button></footer>
+  <div id="gamePanel" style="display:none;position:fixed;top:76px;left:12px;max-width:calc(100vw - 24px);background:var(--panel);border:2px solid var(--accent);padding:10px;border-radius:8px;z-index:100;box-shadow:0 0 20px rgba(0,0,0,.8)">
+    <div class="row" style="justify-content:space-between"><strong id="gameTitle">Mesh Games</strong><button id="btnCloseGame">X</button></div>
+    <div class="row"><button id="btnTicTacToe">Tic-Tac-Toe</button><button id="btnPong">Pong (low latency)</button></div><div id="gameContent"></div>
+  </div>
   <script>
 const KIND = {
  TEXT: 0x01, POINTER: 0x02, WANT: 0x03, BLOB: 0x04,
  GPS: 0x05, BLOB_CHUNK: 0x06, SYNC: 0x07, PRINT: 0x08,
  SOS: 0x09, WIKI: 0x0A, MBTILES: 0x0B, CRYPTO: 0x0C,
- TELEMETRY: 0x0D, BULLETIN: 0x0E, TTS: 0x0F, AUTH: 0x10
+ TELEMETRY: 0x0D, BULLETIN: 0x0E, TTS: 0x0F, AUTH: 0x10, GAME: 0x11
 };
 const BAND_NAME = ['', '433M', '868M', '915M', '2.4G', '5G', '6G'];
 const logEl = document.getElementById('log'), statusEl = document.getElementById('status'), p2pStatusEl = document.getElementById('p2pStatus');
@@ -196,7 +200,22 @@ function speakText(text) {
  appendLog('TTS', `Speaking: ${text.slice(0, 30)}...`);
 }
 
-// --- INGEST BINARY ---
+
+ // --- MESH GAMES: KIND.GAME 0x11 ---
+ const GAME={TTT:1,PONG:2}, GA={MOVE:0,STATE:1,RESET:2};
+ let ttt={board:Array(9).fill(0),turn:1,role:1,active:false,over:false};
+ let pong={active:false,host:false,x:.5,y:.5,vx:.006,vy:.004,p1:.5,p2:.5,s1:0,s2:0,raf:0,last:0,lastSend:0};
+ function sendGame(id,action,p=[]){const [src,dst]=getRoute();return broadcastBinary(ChirpFrame.pack(src,dst,KIND.GAME,new Uint8Array([id,action,...p])).buf);}
+ function gamePanel(title){document.getElementById('gamePanel').style.display='block';document.getElementById('gameTitle').textContent=title;}
+ function stopPong(){pong.active=false;if(pong.raf)cancelAnimationFrame(pong.raf);pong.raf=0;}
+ function winsTTT(){const b=ttt.board,w=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];for(const a of w)if(b[a[0]]&&b[a[0]]===b[a[1]]&&b[a[1]]===b[a[2]])return b[a[0]];return b.every(Boolean)?3:0;}
+ function drawTTT(){const c=document.getElementById('gameContent');c.replaceChildren();const status=document.createElement('p');status.textContent=ttt.over?'Game over':ttt.turn===ttt.role?'Your turn':'Waiting for opponent';c.append(status);const g=document.createElement('div');g.style.cssText='display:grid;grid-template-columns:repeat(3,52px);gap:5px';ttt.board.forEach((v,i)=>{const b=document.createElement('button');b.style.cssText='height:52px;font-size:22px';b.textContent=v===1?'X':v===2?'O':'';b.disabled=!ttt.active||ttt.over||!!v||ttt.turn!==ttt.role;b.onclick=()=>moveTTT(i);g.append(b)});c.append(g);}
+ function initTTT(){stopPong();ttt={board:Array(9).fill(0),turn:1,role:1,active:true,over:false};gamePanel('Tic-Tac-Toe — You are X');drawTTT();sendGame(1,GA.RESET,[1]);appendLog('GAME','Tic-Tac-Toe invitation sent. You are X.');}
+ async function moveTTT(i){if(!ttt.active||ttt.over||i<0||i>8||ttt.board[i]||ttt.turn!==ttt.role)return;ttt.board[i]=ttt.role;ttt.turn=ttt.role===1?2:1;ttt.over=!!winsTTT();drawTTT();await sendGame(1,GA.MOVE,[i,ttt.role]);const r=winsTTT();if(r)appendLog('GAME',r===3?'Draw':(r===1?'X':'O')+' wins');}
+ function startPong(host){stopPong();pong={active:true,host,x:.5,y:.5,vx:.006,vy:.004,p1:.5,p2:.5,s1:0,s2:0,raf:0,last:0,lastSend:0};gamePanel(host?'Pong — Host':'Pong — Player 2');const c=document.getElementById('gameContent');c.replaceChildren();const cv=document.createElement('canvas');cv.width=320;cv.height=200;cv.style.cssText='width:min(100%,320px);background:#05070a;border:1px solid var(--accent)';c.append(cv);const controls=document.createElement('div');controls.className='row';for(const [label,d] of [['▲',-.08],['▼',.08]]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{const k=host?'p1':'p2';pong[k]=Math.max(.12,Math.min(.88,pong[k]+d));sendGame(2,GA.MOVE,[host?1:2,Math.round(pong[k]*255)]);};controls.append(b);}c.append(controls);const x=cv.getContext('2d');const loop=t=>{if(!pong.active)return;const dt=pong.last?Math.min(2,(t-pong.last)/16.67):1;pong.last=t;if(host){pong.x+=pong.vx*dt;pong.y+=pong.vy*dt;if(pong.y<.025||pong.y>.975)pong.vy=-pong.vy;if(pong.x<.05){if(Math.abs(pong.y-pong.p1)<.16)pong.vx=Math.abs(pong.vx);else{pong.s2++;pong.x=pong.y=.5;pong.vx=.006;}}if(pong.x>.95){if(Math.abs(pong.y-pong.p2)<.16)pong.vx=-Math.abs(pong.vx);else{pong.s1++;pong.x=pong.y=.5;pong.vx=-.006;}}if(t-pong.lastSend>100){pong.lastSend=t;sendGame(2,GA.STATE,[Math.round(pong.x*255),Math.round(pong.y*255),Math.round((pong.vx+.02)*1000),Math.round((pong.vy+.02)*1000),Math.round(pong.p1*255),Math.round(pong.p2*255),pong.s1,pong.s2]);}}x.clearRect(0,0,320,200);x.strokeStyle='#475569';x.setLineDash([4,5]);x.beginPath();x.moveTo(160,0);x.lineTo(160,200);x.stroke();x.setLineDash([]);x.fillStyle='#38bdf8';x.fillRect(8,pong.p1*200-20,5,40);x.fillRect(307,pong.p2*200-20,5,40);x.beginPath();x.arc(pong.x*320,pong.y*200,5,0,Math.PI*2);x.fill();x.fillStyle='#fff';x.fillText(pong.s1+' : '+pong.s2,145,14);pong.raf=requestAnimationFrame(loop);};pong.raf=requestAnimationFrame(loop);}
+ function initPong(){startPong(true);sendGame(2,GA.RESET,[1]);appendLog('GAME','Pong host started. Low-latency link recommended; not suitable for LoRa.');}
+ function ingestGame(f){const b=f.body;if(b.length<2)return;const id=b[0],a=b[1],p=b.subarray(2);if(id===1){if(a===GA.RESET&&p.length===1&&p[0]===1){stopPong();ttt={board:Array(9).fill(0),turn:1,role:2,active:true,over:false};gamePanel('Tic-Tac-Toe — You are O');drawTTT();return;}if(a===GA.MOVE&&p.length===2){const i=p[0],r=p[1];if(!ttt.active||ttt.over||i>8||(r!==1&&r!==2)||r===ttt.role||ttt.turn!==r||ttt.board[i])return;ttt.board[i]=r;ttt.turn=r===1?2:1;ttt.over=!!winsTTT();drawTTT();const result=winsTTT();if(result)appendLog('GAME',result===3?'Draw':(result===1?'X':'O')+' wins');}return;}if(id===2){if(a===GA.RESET&&p.length===1&&p[0]===1){startPong(false);return;}if(a===GA.MOVE&&p.length===2&&pong.active){if(p[0]===1)pong.p1=p[1]/255;else if(p[0]===2)pong.p2=p[1]/255;return;}if(a===GA.STATE&&p.length===8&&pong.active&&!pong.host){pong.x=p[0]/255;pong.y=p[1]/255;pong.vx=p[2]/1000-.02;pong.vy=p[3]/1000-.02;pong.p1=p[4]/255;pong.p2=p[5]/255;pong.s1=p[6];pong.s2=p[7];}}}
+\n// --- INGEST BINARY ---
 async function ingestBinary(u8, source) {
  const f = ChirpFrame.unpack(u8);
  if (!f) return;
@@ -432,7 +451,7 @@ document.getElementById('btnMic').onclick = async () => {
 
 document.getElementById('btnSend').onclick = sendText;
 txInput.onkeydown = (e) => { if (e.key === 'Enter') sendText(); };
-document.getElementById('btnSOS').onclick = sendSOS;
+document.getElementById('btnSOS').onclick = sendSOS;\ndocument.getElementById('btnGames').onclick=()=>{const p=document.getElementById('gamePanel');p.style.display=p.style.display==='none'?'block':'none';};\ndocument.getElementById('btnTicTacToe').onclick=initTTT;\ndocument.getElementById('btnPong').onclick=initPong;\ndocument.getElementById('btnCloseGame').onclick=()=>{stopPong();ttt.active=false;document.getElementById('gamePanel').style.display='none';};
 document.getElementById('btnPrint').onclick = async () => {
  const lastHash = prompt("Enter the 16-char hash of the image to print (or leave blank to print the last received):");
  const [src, dst] = getRoute();
