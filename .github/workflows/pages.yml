@@ -1,36 +1,27 @@
-name: Deploy chirp-bridge to GitHub Pages
+name: Chirp PWA Validation
 
 on:
   push:
+    branches: ["main", "feature/**"]
+  pull_request:
     branches: ["main"]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - name: Upload site
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: '.'
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Validate embedded JavaScript and mirrored client
+        run: |
+          python3 -c "import re; s=open('index.html').read(); m=re.search(r'<script>(.*?)</script>', s, re.S); assert m, 'inline script missing'; open('/tmp/chirp-inline.js','w').write(m.group(1))"
+          node --check /tmp/chirp-inline.js
+          cmp -s index.html client/index.html
+          if grep -nE '\.innerHTML[[:space:]]*=' index.html client/index.html; then
+            echo 'Unsafe innerHTML assignment found; use textContent or DOM node construction.'
+            exit 1
+          fi
