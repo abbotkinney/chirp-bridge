@@ -123,7 +123,8 @@ async function getBlob(hex) {
 
 function appendLog(tag, text, relay = false) {
  const d = document.createElement('div'); d.className = relay ? 'msg relay' : 'msg';
- d.innerHTML = ` [${new Date().toISOString().slice(11,19)}] ${tag} ${String(text).replace(/</g,'<')} `;
+ // Treat all message content as text; never parse radio/user content as HTML.
+ d.textContent = ` [${new Date().toISOString().slice(11,19)}] ${String(tag)} ${String(text)} `;
  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
  const img = ctx.getImageData(0, 0, 220, 374); ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, 220, 400); ctx.putImageData(img, 0, 26);
  ctx.strokeStyle = relay ? '#f59e0b' : '#38bdf8'; ctx.beginPath();
@@ -131,11 +132,11 @@ function appendLog(tag, text, relay = false) {
 }
 
 function renderBlobCard(b) {
- const url = URL.createObjectURL(new Blob([b.data], { type: b.mime }));
  const d = document.createElement('div'); d.className = 'msg';
- const media = b.mime.startsWith('image/') ? ` `
- : (b.mime.startsWith('audio/') ? ` ` : '');
- d.innerHTML = ` [BLOB ${b.hex.slice(0,8)}] ${b.name} (${(b.data.length/1024).toFixed(1)} KB) Save Offline ${media}`;
+ // File metadata can come from another peer; render it as inert text.
+ const label = document.createElement('span');
+ label.textContent = ` [BLOB ${String(b.hex).slice(0,8)}] ${String(b.name ?? 'unnamed file')} (${(b.data.length/1024).toFixed(1)} KB) Save Offline`;
+ d.appendChild(label);
  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
 }
 
