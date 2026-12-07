@@ -1,7 +1,7 @@
 //! Authenticated same-origin blob API.
 //! The API is intended to sit behind Render's HTTPS edge. It never enables CORS.
 use std::{
-    path::{Path as FsPath, PathBuf},
+    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
