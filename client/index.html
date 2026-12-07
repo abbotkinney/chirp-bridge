@@ -54,6 +54,16 @@ const logEl = document.getElementById('log'), statusEl = document.getElementById
 const txInput = document.getElementById('txInput'), sdpBox = document.getElementById('sdpBox'), rtcDrawer = document.getElementById('rtcDrawer');
 const ctx = document.getElementById('waterfall').getContext('2d');
 let writer = null, ws = null, pc = null, dc = null, scanStream = null, activeRec = null;
+
+// The API credential is entered by the operator and kept only in page memory.
+// It is never embedded in the published PWA or persisted in browser storage.
+let blobApiToken = null;
+function getBlobApiToken() {
+ if (blobApiToken) return blobApiToken;
+ const value = window.prompt('Enter the Chirp Bridge blob API token (32+ characters).');
+ if (value && value.length >= 32) blobApiToken = value;
+ return blobApiToken;
+}
 const seen = new Set(), wantedBlobs = new Map(), enc = new TextEncoder(), dec = new TextDecoder();
 
 // --- CORE UTILS ---
@@ -147,8 +157,10 @@ async function resolveBlob(hex, meta) {
  try {
  // Use the page's HTTPS origin. A same-origin /api route can be reverse-proxied
  // to the daemon later; the current static preview does not implement that API.
+ const apiToken = getBlobApiToken();
+ if (!apiToken) return;
  const blobUrl = new URL(`/api/blobs/${encodeURIComponent(hex)}`, location.origin);
- const r = await fetch(blobUrl, { credentials: 'same-origin' });
+ const r = await fetch(blobUrl, { credentials: 'same-origin', headers: { Authorization: `Bearer ${apiToken}` } });
  if (r.ok) {
  const data = new Uint8Array(await r.arrayBuffer());
  const entry = { hex, name: meta.name, mime: meta.mime, data };
@@ -337,8 +349,11 @@ async function publishFileBlob(bytes, name, mime) {
  await putBlob({ hex, name, mime, data: bytes });
  // Best-effort persistence endpoint; same-origin HTTPS only. The static site
  // currently has no blob API, so local IndexedDB remains the available store.
- const blobUrl = new URL(`/api/blobs/${encodeURIComponent(hex)}`, location.origin);
- fetch(blobUrl, { method: 'POST', body: bytes, credentials: 'same-origin' }).catch(() => {});
+ const apiToken = getBlobApiToken();
+ if (apiToken) {
+  const blobUrl = new URL(`/api/blobs/${encodeURIComponent(hex)}`, location.origin);
+  fetch(blobUrl, { method: 'POST', body: bytes, credentials: 'same-origin', headers: { Authorization: `Bearer ${apiToken}` } }).catch(() => {});
+ }
 
  const meta = enc.encode(`${mime}|${name.slice(0, 24)}`);
  const body = new Uint8Array(5 + meta.length);
