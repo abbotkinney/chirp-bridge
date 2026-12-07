@@ -1,0 +1,10 @@
+[package]
+name = "cb-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cb-router = { path = "../cb-router" }
+image = { version = "0.24", default-features = false, features = ["png", "jpeg", "webp"] }
+rusqlite = { version = "0.31", features = ["bundled"] }
