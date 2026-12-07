@@ -1,4 +1,5 @@
 //! Chirp Bridge's fixed header helpers, COBS framing and subject hash.
+pub mod transceiver;
 pub mod payload;
 pub mod tables;
 

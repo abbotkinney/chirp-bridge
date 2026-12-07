@@ -10,7 +10,7 @@ pub fn format_thermal_bitmap(data:&[u8])->Option<Vec<u8>>{
     let height=((WIDTH as f64*img.height() as f64/img.width() as f64).round() as u32).max(1);
     if height>MAX_HEIGHT||height>u16::MAX as u32{return None}
     let gray=img.resize_exact(WIDTH,height,FilterType::Triangle).to_luma8();
-    let row_bytes=(WIDTH+7)/8; let mut out=Vec::with_capacity(13+(row_bytes*height) as usize+6);
+    let row_bytes=WIDTH.div_ceil(8); let mut out=Vec::with_capacity(13+(row_bytes*height) as usize+6);
     out.extend_from_slice(&[0x1b,0x40,0x1b,0x61,0x01,0x1d,0x76,0x30,0x00]);
     out.extend_from_slice(&(row_bytes as u16).to_le_bytes());out.extend_from_slice(&(height as u16).to_le_bytes());
     for y in 0..height{for xb in 0..row_bytes{let mut byte=0u8;for bit in 0..8{let x=xb*8+bit;if x<WIDTH&&gray.get_pixel(x,y)[0]<128{byte|=1<<(7-bit)}}out.push(byte)}}
