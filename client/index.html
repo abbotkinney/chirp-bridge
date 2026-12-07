@@ -145,7 +145,10 @@ async function resolveBlob(hex, meta) {
  if (cached) return renderBlobCard(cached);
  if (location.hostname) {
  try {
- const r = await fetch(`http://${location.hostname}:8080/blobs/${hex}`);
+ // Use the page's HTTPS origin. A same-origin /api route can be reverse-proxied
+ // to the daemon later; the current static preview does not implement that API.
+ const blobUrl = new URL(`/api/blobs/${encodeURIComponent(hex)}`, location.origin);
+ const r = await fetch(blobUrl, { credentials: 'same-origin' });
  if (r.ok) {
  const data = new Uint8Array(await r.arrayBuffer());
  const entry = { hex, name: meta.name, mime: meta.mime, data };
@@ -332,7 +335,10 @@ async function publishFileBlob(bytes, name, mime) {
  const hash = fnv1a64(src, dst, bytes);
  const hex = hash.toString(16).padStart(16, '0');
  await putBlob({ hex, name, mime, data: bytes });
- if (location.hostname) fetch(`http://${location.hostname}:8080/blobs/${hex}`, { method: 'POST', body: bytes }).catch(() => {});
+ // Best-effort persistence endpoint; same-origin HTTPS only. The static site
+ // currently has no blob API, so local IndexedDB remains the available store.
+ const blobUrl = new URL(`/api/blobs/${encodeURIComponent(hex)}`, location.origin);
+ fetch(blobUrl, { method: 'POST', body: bytes, credentials: 'same-origin' }).catch(() => {});
 
  const meta = enc.encode(`${mime}|${name.slice(0, 24)}`);
  const body = new Uint8Array(5 + meta.length);
