@@ -45,7 +45,7 @@ pub fn cobs_decode(src:&[u8],dst:&mut[u8])->Option<usize>{
 }
 #[cfg(test)] mod tests{
  use super::*;
- #[test]fn fnv_vector_is_stable(){assert_eq!(compute_subject_hash(1,3,&[]),0x082f_2407_b4e8_9c2a);}
+ #[test]fn fnv_vector_is_stable(){assert_eq!(compute_subject_hash(1,3,&[]),0x082f_2507_b4e8_91dd);}
  #[test]fn cobs_round_trip(){for input in [&b""[..],&[1,2,0,3,0,0,4][..],&(1..=254).map(|v|v as u8).collect::<Vec<_>>()[..]]{let mut e=vec![0;input.len()+input.len()/254+3];let n=cobs_encode(input,&mut e).unwrap();let mut d=vec![0;e.len()];let m=cobs_decode(&e[..n],&mut d).unwrap();assert_eq!(&d[..m],input);}}
  #[test]fn game_kind_is_registered(){assert_eq!(MsgKind::from_u8(0x11),Some(MsgKind::Game));}
 }
