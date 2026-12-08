@@ -43,7 +43,7 @@ class IdentityVault:
         value = self.passphrase_provider()
         if not isinstance(value, str) or len(value) < 12:
             raise IdentityVaultError("vault passphrase must contain at least 12 characters")
-        if "\\x00" in value:
+        if "\x00" in value:
             raise IdentityVaultError("vault passphrase contains an invalid character")
         return value.encode("utf-8")
 
