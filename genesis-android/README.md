@@ -24,6 +24,10 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Persists the public identity, signed Genesis record, timestamp, and encrypted private key in app-private preferences.
 - On later launches, decrypts and verifies the identity rather than silently generating a replacement.
 - Fails closed if identity material is incomplete or cannot be verified.
+- Exports a portable `OSCAREX1` recovery package containing the seed and signed Genesis record, encrypted with AES-256-GCM and PBKDF2-HMAC-SHA256 (600,000 iterations).
+- Uses Android's Storage Access Framework for user-selected file save/open; no broad storage permission is requested.
+- Restores only into a completely empty identity store, verifies the Ed25519 keypair and original Genesis signature before persistence, then re-encrypts the seed under the destination device's Android Keystore key.
+- Clears passphrase character arrays and temporary recovery byte buffers after use where practical.
 
 ## Genesis record
 
@@ -36,9 +40,9 @@ This is a local cryptographic birth record, **not** a blockchain transaction or 
 - Android app-to-Python Dock IPC or shared ledger integration.
 - Trusted-computer pairing, email linking, gateway enrollment, sandbox provisioning, peer discovery, WebRTC, or Tailscale integration.
 - Automatic background operation or remote access.
-- Backup/export/recovery flow for the private identity.
+- Automatic background recovery or cloud backup. The recovery file and passphrase must be stored separately by the user.
 
-The next milestone must add an explicit encrypted recovery/export flow before remote peer enrollment. Never copy private keys or credentials into chat, logs, QR codes, or public pointers.
+The encrypted recovery/export and restore flow is implemented in this branch but still requires CI and device validation before it should be relied on. Never copy private keys or credentials into chat, logs, QR codes, or public pointers.
 
 ## Security notes
 
