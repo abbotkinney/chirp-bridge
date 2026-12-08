@@ -360,6 +360,9 @@ class MessageStore:
             if receipt.received_at_ms < envelope.created_at_ms - self.max_clock_skew_ms:
                 conn.rollback()
                 raise MessageRejected("delivery receipt predates the message")
+            if receipt.received_at_ms > envelope.expires_at_ms:
+                conn.rollback()
+                raise MessageRejected("delivery receipt was created after message expiry")
             cursor = conn.execute(
                 """UPDATE message_outbox SET delivered_at_ms=?
                 WHERE message_id=? AND delivered_at_ms IS NULL""",
