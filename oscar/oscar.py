@@ -128,7 +128,7 @@ def export_status(a):
         g["capacity"] += p["capacity"]
         g["used"] += p["used"]
         g["reserved"] += p["reserved"]
-        g["available"] += max(0,p["capacity"]-p["used"]-p["reserved"])
+        g["available"] += max(0,p["capacity"]-p["used"]-p["reserved"]) if p["enabled"] else 0
         g["pool_count"] += 1
         g["enabled_pool_count"] += int(bool(p["enabled"]))
         if p["verified_at"] is not None:
@@ -151,7 +151,7 @@ def export_status(a):
     target=Path(a.output)
     target.parent.mkdir(parents=True,exist_ok=True)
     tmp=target.with_name(target.name+".tmp")
-    tmp.write_text(json.dumps(payload,indent=2,sort_keys=True)+"\\n",encoding="utf-8")
+    tmp.write_text(json.dumps(payload,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     tmp.replace(target)
     out({"status":"exported","output":str(target),"pool_count":len(rows),"privacy_minimized":True})
 
