@@ -11,7 +11,7 @@ on:
       - "ops/systemd/**"
       - "tests/test_oscar_dock.py"
       - "docs/OSCAR_DOCK_V1*"
-      - ".github/workflows/oscar-dock-tests.yml"
+      - ".github/workflows/oscar-dock-tests.yml"\n      - ".gitignore"
   push:
     branches: [main]
     paths:
