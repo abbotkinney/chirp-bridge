@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from oscar import dock_runtime
+from oscar import dock_runtime, oscar as ledger
 
 
 class OscarDockTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class OscarDockTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.db_path = Path(self.temp.name) / "oscar.sqlite3"
         self.token = "test-token-" + ("x" * 40)
-        self.db_patch = patch.object(dock_runtime, "DB", self.db_path)
+        self.db_patch = patch.object(ledger, "DB", self.db_path)
         self.db_patch.start()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), dock_runtime.make_handler(self.token))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
