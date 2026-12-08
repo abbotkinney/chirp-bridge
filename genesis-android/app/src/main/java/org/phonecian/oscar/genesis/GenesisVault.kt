@@ -169,8 +169,9 @@ class GenesisVault(context: Context) {
      */
     @Synchronized
     fun restoreRecovery(packageBytes: ByteArray, passphrase: CharArray): Birth {
-        require(prefs.getString(KEY_PEER_ID, null) == null) {
-            "This device already has an Oscar identity. Refusing to overwrite it."
+        val existingKeys = listOf(KEY_PEER_ID, KEY_PUBLIC, KEY_CREATED, KEY_IV, KEY_CIPHER, KEY_GENESIS, KEY_SIGNATURE)
+        require(existingKeys.none { prefs.contains(it) }) {
+            "This device already has Oscar identity data. Refusing to overwrite or repair it automatically."
         }
         require(passphrase.concatToString().length >= 12) { "Recovery passphrase is too short." }
         require(packageBytes.size in RECOVERY_MIN_BYTES..RECOVERY_MAX_BYTES) { "Recovery file size is invalid." }
