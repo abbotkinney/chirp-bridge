@@ -24,7 +24,7 @@ guarantee that Android will never kill a background process.
 3. Clone the repository if needed, then run the installer:
 
        pkg update -y && pkg install -y git
-       git clone https://gitlab.com/phonecian-group/chirp-bridge.git ~/chirp-bridge || git clone https://github.com/abbotkinney/chirp-bridge.git ~/chirp-bridge
+       git clone https://github.com/abbotkinney/chirp-bridge.git ~/chirp-bridge || git clone https://gitlab.com/phonecian-group/chirp-bridge.git ~/chirp-bridge
        cd ~/chirp-bridge
        bash ops/android-termux/install-oscar-dock.sh
 
