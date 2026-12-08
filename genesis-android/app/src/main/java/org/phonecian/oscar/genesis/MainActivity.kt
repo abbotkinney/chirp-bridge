@@ -56,7 +56,7 @@ class MainActivity : Activity() {
         wakeButton = makeButton("WAKE OSCAR") { wakeOscar() }
         hero.addView(wakeButton)
         hero.addView(makeButton("EXPORT ENCRYPTED RECOVERY") {
-            promptPassphrase("Create recovery file") { pass ->
+            promptPassphrase("Create recovery file", onReady = { pass ->
                 try {
                     pendingRecovery = vault.exportRecovery(pass)
                     pass.fill(0.toChar())
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
                     pass.fill(0.toChar())
                     Toast.makeText(this, error.message ?: "Export failed.", Toast.LENGTH_LONG).show()
                 }
-            }
+            })
         })
         hero.addView(makeButton("RESTORE FROM RECOVERY FILE") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
