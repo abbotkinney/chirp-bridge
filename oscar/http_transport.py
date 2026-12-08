@@ -180,12 +180,29 @@ def make_peer_handler(store: MessageStore, *, max_batch_size: int = MAX_BATCH_SI
                 if len(envelopes) > max_batch_size or len(receipts) > max_batch_size:
                     raise MessageRejected("exchange batch exceeds configured limit")
 
+                # Bind every response to one explicitly trusted caller. A
+                # peer cannot poll or enumerate another peer's outbox.
+                caller_ids = {
+                    item.get("sender_peer_id")
+                    for item in [*envelopes, *receipts]
+                    if isinstance(item, dict) and isinstance(item.get("sender_peer_id"), str)
+                }
+                if len(caller_ids) > 1:
+                    raise MessageRejected("one exchange may represent only one peer")
+                caller_peer_id = next(iter(caller_ids), None)
+                if caller_peer_id is not None and caller_peer_id not in store.trusted:
+                    raise MessageRejected("caller is not a configured trusted peer")
+
                 accepted_receipt_ids = []
                 for receipt in receipts:
+                    if receipt.get("sender_peer_id") != caller_peer_id:
+                        raise MessageRejected("receipt sender does not match exchange peer")
                     store.accept_delivery_receipt(receipt)
                     accepted_receipt_ids.append(receipt["message_id"])
 
                 for envelope in envelopes:
+                    if envelope.get("sender_peer_id") != caller_peer_id:
+                        raise MessageRejected("envelope sender does not match exchange peer")
                     try:
                         store.receive(envelope)
                     except MessageRejected as exc:
@@ -206,10 +223,21 @@ def make_peer_handler(store: MessageStore, *, max_batch_size: int = MAX_BATCH_SI
                                 (message_id,),
                             )
 
+                # Empty unauthenticated polls are harmless and reveal no
+                # queue state. Only return records explicitly addressed to
+                # the authenticated caller.
+                outbound = [
+                    item for item in store.pending_outbox(max_batch_size)
+                    if caller_peer_id is not None and item["recipient_peer_id"] == caller_peer_id
+                ]
+                receipts_for_caller = [
+                    item for item in store.pending_receipts(max_batch_size)
+                    if caller_peer_id is not None and item["sender_peer_id"] == caller_peer_id
+                ]
                 response = {
                     "protocol": 1,
-                    "inbound_envelopes": store.pending_outbox(max_batch_size),
-                    "delivery_receipts": store.pending_receipts(max_batch_size),
+                    "inbound_envelopes": outbound,
+                    "delivery_receipts": receipts_for_caller,
                     "accepted_receipt_ids": accepted_receipt_ids,
                 }
                 self._reply(200, response)
