@@ -136,6 +136,11 @@ class MessageStore:
         ).fetchone()
         return int(row[0]), int(row[1])
 
+    def _prune_expired(self, conn: sqlite3.Connection, now_ms: int) -> None:
+        # Expired unacknowledged records no longer consume bounded queue space.
+        conn.execute("DELETE FROM message_outbox WHERE expires_at_ms <= ?", (now_ms,))
+        conn.execute("DELETE FROM message_inbox WHERE expires_at_ms <= ?", (now_ms,))
+
     def _check_capacity(self, conn: sqlite3.Connection, table: str,
                         size: int) -> None:
         count, used = self._queue_size(conn, table)
@@ -172,6 +177,7 @@ class MessageStore:
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            self._prune_expired(conn, now)
             self._check_capacity(conn, "message_outbox", size)
             conn.execute(
                 """INSERT INTO message_outbox
@@ -189,7 +195,10 @@ class MessageStore:
 
     def receive(self, raw: MessageEnvelope | dict[str, Any]) -> str:
         """Verify and durably commit an inbound message before acknowledging it."""
-        envelope = raw if isinstance(raw, MessageEnvelope) else MessageEnvelope.from_dict(raw)
+        # Re-parse dataclass inputs too, so callers cannot bypass strict validation.
+        envelope = MessageEnvelope.from_dict(
+            raw.to_dict() if isinstance(raw, MessageEnvelope) else raw
+        )
         now = self.clock_ms()
         if not envelope.message_id or len(envelope.message_id) > 200:
             raise MessageRejected("message ID is invalid")
@@ -219,6 +228,7 @@ class MessageStore:
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            self._prune_expired(conn, now)
             self._check_capacity(conn, "message_inbox", size)
             conn.execute(
                 """INSERT INTO message_inbox
