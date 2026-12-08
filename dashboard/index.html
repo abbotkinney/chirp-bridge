@@ -28,10 +28,15 @@ a{color:var(--accent)}@media(max-width:520px){main{padding:18px 12px 40px}.card{
 </section>
 <section class="card"><div class="row"><h2>Resource capacity</h2><span class="muted" id="updated">No snapshot loaded</span></div>
 <div id="resources" class="muted">No Oscar status snapshot is available yet. Import a JSON snapshot exported by Oscar, or wait for the independent GitLab Pages copy to be configured.</div></section>
+<section class="card" style="margin-top:12px"><h2>Connect to Oscar Dock</h2>
+<p class="muted">Enter the bearer token generated on the machine running Oscar Dock. It stays in this browser tab only and is never sent in a URL.</p>
+<div class="row"><label for="docktoken">Dock access token</label><input id="docktoken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste token"></div>
+<div class="row" style="margin-top:10px"><button id="connectdock" type="button">Connect live</button><button id="disconnectdock" type="button">Disconnect</button></div>
+<p class="muted" id="dockresult" role="status">Not connected. Local snapshot import remains available below.</p></section>
 <section class="card" style="margin-top:12px"><h2>Load a local Oscar snapshot</h2><p class="muted">Choose a JSON file exported with <code>python oscar/oscar.py export-status</code>. The file is read in this browser tab; it is not uploaded.</p>
 <label class="file">Choose status.json <input id="file" type="file" accept="application/json,.json" hidden></label>
 <p class="muted" id="loadresult" role="status">No file selected.</p></section>
-<section class="notice" style="margin-top:14px"><strong>Honest status:</strong> this console is a static monitor, not yet a live scheduler or authenticated operator API. GitLab Pages project access control must be enabled by the project owner before private deployment. A snapshot is only as current as its export time.</section>
+<section class="notice" style="margin-top:14px"><strong>Honest status:</strong> live mode requires Oscar Dock to be running on its host. This dashboard alone is static and cannot keep Oscar alive. Local snapshots remain supported. GitLab Pages is not a private runtime.</section>
 <footer>Oscar Console v1 · Zero-dollar policy · No provider credentials, pool IDs, task names, notes or evidence URLs are displayed.</footer>
 </main>
 <script>
@@ -58,6 +63,35 @@ function render(d){
  }
  if(age>24){$("loadresult").textContent="Warning: this snapshot is more than 24 hours old."}else{$("loadresult").textContent="Snapshot validated and displayed locally."}
 }
+let dockTimer=null;
+function stopDock(){
+ if(dockTimer)clearInterval(dockTimer);dockTimer=null;
+ sessionStorage.removeItem("oscarDockToken");
+ $("docktoken").value="";
+ $("dockresult").textContent="Disconnected.";
+}
+async function pollDock(){
+ const token=sessionStorage.getItem("oscarDockToken");if(!token)return;
+ try{
+  const response=await fetch("/api/telemetry",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  if(!response.ok)throw Error(response.status===401?"Token rejected":"Dock returned HTTP "+response.status);
+  const data=await response.json();render(data);
+  $("connection").textContent="LIVE · OSCAR DOCK";
+  $("dockresult").textContent="Connected · refreshed "+new Date().toLocaleTimeString();
+ }catch(err){
+  $("connection").textContent="DOCK OFFLINE";
+  $("dockresult").textContent="Live connection failed: "+err.message;
+  if(err.message==="Token rejected")stopDock();
+ }
+}
+$("connectdock").addEventListener("click",async()=>{
+ const token=$("docktoken").value.trim();
+ if(token.length<32){$("dockresult").textContent="Token must be at least 32 characters.";return}
+ sessionStorage.setItem("oscarDockToken",token);
+ await pollDock();
+ if(!dockTimer)dockTimer=setInterval(pollDock,5000);
+});
+$("disconnectdock").addEventListener("click",stopDock);
 $("file").addEventListener("change",async e=>{const f=e.target.files?.[0];if(!f)return;try{render(JSON.parse(await f.text()))}catch(err){$("loadresult").textContent="Could not load snapshot: "+err.message}});
 fetch("./status.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("not published");return r.json()}).then(render).catch(()=>{});
 </script></body></html>
