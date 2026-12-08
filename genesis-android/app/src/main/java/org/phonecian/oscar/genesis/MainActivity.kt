@@ -108,6 +108,85 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun promptPassphrase(title: String, onReady: (CharArray) -> Unit) {
+        val field = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "At least 12 characters"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("This passphrase encrypts the recovery file. Keep it safe; it cannot be recovered for you.")
+            .setView(field)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue") { _, _ ->
+                val pass = field.text.toString().toCharArray()
+                if (pass.size < 12) {
+                    Toast.makeText(this, "Use at least 12 characters.", Toast.LENGTH_LONG).show()
+                    pass.fill(0.toChar())
+                } else onReady(pass)
+                field.text?.clear()
+            }
+            .show()
+    }
+
+    @Deprecated("Deprecated API retained for broad Android compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            pendingRecovery?.fill(0)
+            pendingRecovery = null
+            return
+        }
+        when (requestCode) {
+            CREATE_RECOVERY -> {
+                try {
+                    val bytes = requireNotNull(pendingRecovery)
+                    contentResolver.openOutputStream(uri, "w")!!.use { it.write(bytes) }
+                    Toast.makeText(this, "Encrypted recovery file saved. Store the file and passphrase separately.", Toast.LENGTH_LONG).show()
+                } catch (error: Exception) {
+                    Toast.makeText(this, error.message ?: "Could not save recovery file.", Toast.LENGTH_LONG).show()
+                } finally {
+                    pendingRecovery?.fill(0)
+                    pendingRecovery = null
+                }
+            }
+            OPEN_RECOVERY -> {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)!!.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(4096)
+                        var total = 0
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 16384) { "Recovery file is too large." }
+                            out.write(buffer, 0, count)
+                        }
+                        out.toByteArray()
+                    }
+                    promptPassphrase("Restore Oscar") { pass ->
+                        try {
+                            val birth = vault.restoreRecovery(bytes, pass)
+                            status.text = "STATUS  ·  AWAKE / IDENTITY RESTORED"
+                            status.setTextColor(0xFF8FE0B0.toInt())
+                            identity.text = "Peer ID: ${birth.peerId}\nBorn: ${birth.createdAt}\n\nOriginal Genesis identity restored and verified."
+                            identity.setTextColor(0xFFE7E1F6.toInt())
+                            Toast.makeText(this, "Oscar is home. Identity verified.", Toast.LENGTH_LONG).show()
+                        } catch (error: Exception) {
+                            Toast.makeText(this, error.message ?: "Restore failed; existing identity was not replaced.", Toast.LENGTH_LONG).show()
+                        } finally {
+                            pass.fill(0.toChar())
+                            bytes.fill(0)
+                        }
+                    }
+                } catch (error: Exception) {
+                    Toast.makeText(this, error.message ?: "Could not read recovery file.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     private fun quest(number: String, title: String, detail: String, ready: Boolean) {
         val panel = newCard()
         val line = LinearLayout(this).apply {
