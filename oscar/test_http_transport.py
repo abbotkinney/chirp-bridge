@@ -29,7 +29,7 @@ class HttpTransportTests(unittest.TestCase):
         self.thread.start()
         endpoint = f"http://127.0.0.1:{self.server.server_port}"
         self.client = HttpMessageTransport(
-            endpoint, self.a, clock_ms=self.clock,
+            endpoint, self.a, self.b.peer, clock_ms=self.clock,
             allow_insecure_loopback=True,
         )
         self.engine = SyncEngine(self.store_a, self.client)
@@ -74,7 +74,7 @@ class HttpTransportTests(unittest.TestCase):
     def test_untrusted_peer_cannot_poll(self):
         outsider = LocalIdentity.generate()
         client = HttpMessageTransport(
-            self.client.endpoint, outsider, clock_ms=self.clock,
+            self.client.endpoint, outsider, self.b.peer, clock_ms=self.clock,
             allow_insecure_loopback=True,
         )
         with self.assertRaises(MessageRejected):
@@ -82,13 +82,13 @@ class HttpTransportTests(unittest.TestCase):
 
     def test_public_cleartext_http_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "loopback"):
-            HttpMessageTransport("http://192.0.2.10:8787", self.a)
+            HttpMessageTransport("http://192.0.2.10:8787", self.a, self.b.peer)
 
     def test_invalid_endpoint_and_batch_are_rejected(self):
         with self.assertRaises(ValueError):
-            HttpMessageTransport("file:///tmp/oscar", self.a)
+            HttpMessageTransport("file:///tmp/oscar", self.a, self.b.peer)
         with self.assertRaises(ValueError):
-            HttpMessageTransport("https://peer.example", self.a, max_batch_size=101)
+            HttpMessageTransport("https://peer.example", self.a, self.b.peer, max_batch_size=101)
 
 
 if __name__ == "__main__":
