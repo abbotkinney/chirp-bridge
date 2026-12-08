@@ -38,3 +38,12 @@ This MVP is a local ledger and hard-stop admission controller, not yet a provide
 
 ## Portability
 The resource ledger remains standard-library-only. The optional trust module requires the open-source `cryptography` package. GitHub Actions, GitLab CI and Forgejo Actions can run the same tests after installing that dependency. No GitHub-specific API is required by Oscar's core.
+
+
+## Phase B — offline message inbox/outbox
+
+`message_bus.py` adds a local-only, SQLite-backed store-and-forward queue. Outbound envelopes are Ed25519-signed and durably queued before they are eligible for transport. Inbound messages are accepted only from explicitly configured peer keys, addressed to the local identity, within clock/TTL bounds, within payload/queue limits, with a matching SHA-256 payload digest and valid signature. Message IDs are unique, so retries cannot replay an accepted message.
+
+A receiver's successful `receive()` return is the durable-commit boundary; a transport adapter may acknowledge only after that return. The sender marks delivery only after receiving that durable acknowledgement. Inbox application acknowledgement is a separate idempotent operation. Expired items are excluded from pending views. No sockets, WebRTC, relay, automatic peer discovery, task execution, shell commands, or plugin dispatch are implemented here. Transport delivery and permission to execute remain separate concerns.
+
+Run the trust and message tests with the command above. The message layer uses the same optional `cryptography` dependency and does not change the resource ledger's standard-library-only runtime.
