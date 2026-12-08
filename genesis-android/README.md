@@ -27,7 +27,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Genesis record
 
-The signed canonical payload contains schema version, event type, peer ID (SHA-256 fingerprint of the encoded public key), public key, creation timestamp, and null parent. The JSON record also stores the signature.
+The signed canonical payload uses sorted compact JSON matching `oscar/prudence.py`. It contains schema version, event type, peer ID (SHA-256 of the raw 32-byte Ed25519 public key), standard-Base64 raw public key, creation timestamp, and null parent. The encrypted private material is the raw 32-byte Ed25519 seed, matching `LocalIdentity.private_bytes()`. The JSON record also stores the signature. This encoding is designed for direct interoperability with Oscar's Python `PeerIdentity` and `LocalIdentity` primitives.
 
 This is a local cryptographic birth record, **not** a blockchain transaction or a claim of network membership.
 
