@@ -12,7 +12,7 @@ set +a
 export OSCAR_DOCK_HOST=127.0.0.1
 export PORT=8787
 cd "$ROOT"
-last_backup_day=""
+last_backup_day=""\nlast_bundle_month=""
 while true; do
   if ! curl --silent --fail --max-time 3 http://127.0.0.1:8787/health >/dev/null 2>&1; then
     echo "$(date -Is) dock unhealthy; restarting" >> "$STATE/supervisor.log"
@@ -29,5 +29,5 @@ while true; do
       echo "$(date -Is) backup unavailable; check external SSD mount/config" >> "$STATE/supervisor.log"
     fi
   fi
-  sleep 300
+  month="$(date -u +%Y-%m)"\n  if [ "$month" != "$last_bundle_month" ]; then\n    if bash "$ROOT/scripts/oscar-forge-bundle.sh" >> "$STATE/bundle.log" 2>&1; then\n      last_bundle_month="$month"\n    else\n      echo "$(date -Is) source bundle unavailable; check external SSD mount/config" >> "$STATE/supervisor.log"\n    fi\n  fi\n  sleep 300
 done
