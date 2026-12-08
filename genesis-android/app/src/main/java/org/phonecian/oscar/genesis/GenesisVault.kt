@@ -139,7 +139,7 @@ class GenesisVault(context: Context) {
      */
     @Synchronized
     fun exportRecovery(passphrase: CharArray): ByteArray {
-        require(passphrase.concatToString().length >= 12) { "Use a recovery passphrase of at least 12 characters." }
+        require(passphrase.size >= 12) { "Use a recovery passphrase of at least 12 characters." }
         val peerId = requireNotNull(prefs.getString(KEY_PEER_ID, null)) {
             "Wake Oscar before creating a recovery file."
         }
@@ -156,11 +156,18 @@ class GenesisVault(context: Context) {
             .toByteArray(StandardCharsets.UTF_8)
         val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val key = recoveryKey(passphrase, salt)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), GCMParameterSpec(128, ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }))
-        cipher.updateAAD(RECOVERY_MAGIC)
-        val encrypted = cipher.doFinal(payload)
-        return RECOVERY_MAGIC + salt + cipher.iv + encrypted
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init( Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"),
+                GCMParameterSpec(128, ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }) )
+            cipher.updateAAD(RECOVERY_MAGIC)
+            val encrypted = cipher.doFinal(payload)
+            return RECOVERY_MAGIC + salt + cipher.iv + encrypted
+        } finally {
+            seed.fill(0)
+            payload.fill(0)
+            key.fill(0)
+        }
     }
 
     /**
@@ -182,10 +189,20 @@ class GenesisVault(context: Context) {
         val salt = packageBytes.copyOfRange(saltStart, saltStart + 16)
         val iv = packageBytes.copyOfRange(saltStart + 16, saltStart + 28)
         val ciphertext = packageBytes.copyOfRange(saltStart + 28, packageBytes.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(recoveryKey(passphrase, salt), "AES"), GCMParameterSpec(128, iv))
-        cipher.updateAAD(RECOVERY_MAGIC)
-        val payload = JSONObject(String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8))
+        val recoveryKeyBytes = recoveryKey(passphrase, salt)
+        val payloadBytes = try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(recoveryKeyBytes, "AES"), GCMParameterSpec(128, iv))
+            cipher.updateAAD(RECOVERY_MAGIC)
+            cipher.doFinal(ciphertext)
+        } finally {
+            recoveryKeyBytes.fill(0)
+        }
+        val payload = try {
+            JSONObject(String(payloadBytes, StandardCharsets.UTF_8))
+        } finally {
+            payloadBytes.fill(0)
+        }
         require(payload.getInt("schema") == RECOVERY_SCHEMA) { "Unsupported recovery file version." }
         val seed = decode(payload.getString("private_seed"))
         require(seed.size == RAW_KEY_BYTES) { "Recovery identity seed has an invalid length." }
