@@ -5,6 +5,7 @@ services:
     plan: starter
     region: ohio
     branch: main
+    autoDeployTrigger: checksPass
     buildCommand: cargo build --release -p cb-daemon
     startCommand: ./target/release/cb-daemon
     healthCheckPath: /health
