@@ -14,9 +14,9 @@ See [the V1 foundation specification](docs/V1_THREE_TIER_FOUNDATION.md).
 
 ## Static PWA
 
-The root `index.html`, `manifest.json` and `sw.js` form the installable offline-capable client. The workflow `.github/workflows/pages-deploy.yml` validates and publishes the static client to GitHub Pages.
+The root `index.html`, `manifest.json` and `sw.js` form the installable offline-capable client. The free Render static site publishes these files from `main`: https://chirp-bridge-v1.onrender.com.
 
-**Important:** GitHub Pages serves static files only. It does not host the Axum API, SQLite database or blob files. The browser's enrollment and blob API calls require the UI to be served from the same origin as the Axum daemon. The Pages preview therefore does not provide cloud enrollment or blob storage.
+**Important:** The static site serves files only. It does not host the Axum API, SQLite database or blob files. The browser's enrollment and blob API calls require the UI to be served from the same origin as the Axum daemon. The Pages preview therefore does not provide cloud enrollment or blob storage.
 
 ## Local daemon
 
