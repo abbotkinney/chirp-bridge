@@ -84,6 +84,19 @@ class SyncEngineTests(unittest.TestCase):
         self.assertEqual(self.store_a.pending_inbox()[0]["message_id"], reply.message_id)
         self.assertEqual(self.store_b.pending_outbox(), [])
 
+    def test_transport_response_is_batch_bounded(self):
+        class FloodTransport:
+            def exchange(self, outbound_envelopes, delivery_receipts):
+                return ExchangeBatch(
+                    inbound_envelopes=[{}] * 2,
+                    delivery_receipts=[],
+                    accepted_receipt_ids=[],
+                )
+
+        engine = SyncEngine(self.store_a, FloodTransport())
+        with self.assertRaisesRegex(Exception, "oversized"):
+            engine.sync_once(batch_size=1)
+
     def test_invalid_receipt_cannot_complete_delivery(self):
         outgoing = self.store_a.enqueue(self.b.peer, {"kind": "hello"})
         forged = {
