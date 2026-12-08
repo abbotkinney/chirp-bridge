@@ -78,3 +78,6 @@ Peer polling is authenticated with a fresh Ed25519-signed request bound to the t
 
 
 Peer public keys must be provisioned through an owner-approved channel before adding a peer to the trust list. The signed exchange authenticates an existing trust relationship; it is not a peer-discovery or key-enrollment mechanism.
+
+
+The peer exchange is mutually authenticated at the application layer: clients sign each request, and servers sign each response with the configured peer identity. The client verifies the expected remote peer key before trusting response acknowledgements. HTTPS remains required for non-loopback use to protect message confidentiality and endpoint traffic metadata.
