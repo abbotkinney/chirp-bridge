@@ -23,9 +23,9 @@ class KuboHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         if parsed.path == "/api/v0/add":
             body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-            marker = b"\\r\\n\\r\\n"
+            marker = b"\r\n\r\n"
             start = body.find(marker)
-            end = body.rfind(b"\\r\\n--")
+            end = body.rfind(b"\r\n--")
             type(self).stored = body[start + len(marker):end]
             raw = (json.dumps({"Name": "object", "Hash": "bafy-test-cid", "Size": str(len(type(self).stored))}) + "\n").encode()
         elif parsed.path == "/api/v0/cat":
