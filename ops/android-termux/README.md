@@ -12,9 +12,8 @@ guarantee that Android will never kill a background process.
 - Supervisor checks health every five minutes and restarts the dock if needed.
 - Termux:Boot starts the supervisor after device restart.
 - Daily SQLite backup attempts and monthly verified Git-history bundles.
-- GitLab mirror is tried first for initial clone; if its copy is behind, the
-  installer falls back to GitHub. Once cloned, the working copy runs locally
-  without either forge being online.
+- The installer can fall back between GitLab and GitHub during bootstrap.
+  Once cloned, the working copy runs locally without either forge being online.
 
 ## One-time setup
 
