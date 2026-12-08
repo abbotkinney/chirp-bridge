@@ -11,7 +11,8 @@ on:
       - "ops/systemd/**"
       - "tests/test_oscar_dock.py"
       - "docs/OSCAR_DOCK_V1*"
-      - ".github/workflows/oscar-dock-tests.yml"\n      - ".gitignore"
+      - ".github/workflows/oscar-dock-tests.yml"
+      - ".gitignore"
   push:
     branches: [main]
     paths:
@@ -23,6 +24,7 @@ on:
       - "tests/test_oscar_dock.py"
       - "docs/OSCAR_DOCK_V1*"
       - ".github/workflows/oscar-dock-tests.yml"
+      - ".gitignore"
 
 permissions:
   contents: read
@@ -39,7 +41,8 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile Oscar modules and scripts
-        run: |
-          python -m py_compile oscar/oscar.py oscar/dock_runtime.py scripts/oscar-backup.py scripts/oscar-watchdog.py
+        run: python -m py_compile oscar/oscar.py oscar/dock_runtime.py scripts/oscar-backup.py scripts/oscar-watchdog.py
+      - name: Check shell scripts
+        run: bash -n ops/android-termux/install-oscar-dock.sh ops/android-termux/boot-oscar-dock ops/android-termux/supervise-oscar-dock.sh scripts/oscar-forge-bundle.sh scripts/run-oscar-dock.sh
       - name: Test Oscar Dock
         run: python -m unittest discover -s tests -p "test_oscar_dock.py" -v
