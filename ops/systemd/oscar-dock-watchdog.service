@@ -1,0 +1,7 @@
+[Unit]
+Description=Check Oscar Dock health and restart only if unhealthy
+After=oscar-dock.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/chirp-bridge/scripts/oscar-watchdog.py
