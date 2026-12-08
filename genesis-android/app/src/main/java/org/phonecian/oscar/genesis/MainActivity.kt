@@ -109,7 +109,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun promptPassphrase(title: String, onReady: (CharArray) -> Unit) {
+    private fun promptPassphrase(title: String, onReady: (CharArray) -> Unit, onCancel: () -> Unit = {}) {
         val field = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             hint = "At least 12 characters"
@@ -118,12 +118,14 @@ class MainActivity : Activity() {
             .setTitle(title)
             .setMessage("This passphrase encrypts the recovery file. Keep it safe; it cannot be recovered for you.")
             .setView(field)
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("Cancel") { _, _ -> onCancel() }
+            .setOnCancelListener { onCancel() }
             .setPositiveButton("Continue") { _, _ ->
                 val pass = field.text.toString().toCharArray()
                 if (pass.size < 12) {
                     Toast.makeText(this, "Use at least 12 characters.", Toast.LENGTH_LONG).show()
                     pass.fill(0.toChar())
+                    onCancel()
                 } else onReady(pass)
                 field.text?.clear()
             }
@@ -167,7 +169,7 @@ class MainActivity : Activity() {
                         }
                         out.toByteArray()
                     }
-                    promptPassphrase("Restore Oscar") { pass ->
+                    promptPassphrase("Restore Oscar", onReady = { pass ->
                         try {
                             val birth = vault.restoreRecovery(bytes, pass)
                             status.text = "STATUS  ·  AWAKE / IDENTITY RESTORED"
@@ -181,7 +183,7 @@ class MainActivity : Activity() {
                             pass.fill(0.toChar())
                             bytes.fill(0)
                         }
-                    }
+                    }, onCancel = { bytes.fill(0) })
                 } catch (error: Exception) {
                     Toast.makeText(this, error.message ?: "Could not read recovery file.", Toast.LENGTH_LONG).show()
                 }
