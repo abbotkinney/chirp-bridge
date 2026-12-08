@@ -64,6 +64,16 @@ class ResourceRegistryTests(unittest.TestCase):
                 self.registry.authorize(self.grant.resource_id, "pin",
                     self.grant.endpoint, "public-content", costs)
 
+
+    def test_budget_is_cumulative_across_authorizations(self):
+        self.registry.add_grant(self.grant)
+        self.registry.authorize(self.grant.resource_id, "pin", self.grant.endpoint,
+                                "public-content", {"bytes": 700, "requests": 1})
+        with self.assertRaisesRegex(CapabilityRejected, "cumulative budget"):
+            self.registry.authorize(self.grant.resource_id, "pin", self.grant.endpoint,
+                                    "public-content", {"bytes": 301, "requests": 1})
+        self.assertEqual(self.registry.budget_usage(self.grant.resource_id)["bytes"], 700)
+
     def test_expiry_and_revocation_fail_closed(self):
         self.registry.add_grant(self.grant)
         self.now = self.grant.expires_at_ms
