@@ -1,0 +1,17 @@
+[Unit]
+Description=Create and verify an independent Oscar SQLite backup
+
+[Service]
+Type=oneshot
+User=oscar
+Group=oscar
+WorkingDirectory=/opt/chirp-bridge
+EnvironmentFile=/etc/oscar-dock.env
+Environment=OSCAR_DB=/var/lib/oscar-dock/oscar.sqlite3
+ExecStart=/usr/bin/python3 /opt/chirp-bridge/scripts/oscar-backup.py
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/oscar-dock /mnt/oscar-backup
