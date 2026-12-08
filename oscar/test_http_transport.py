@@ -71,6 +71,15 @@ class HttpTransportTests(unittest.TestCase):
         self.engine.sync_once()
         self.assertEqual(self.store_b.pending_inbox()[0]["message_id"], envelope.message_id)
 
+    def test_untrusted_peer_cannot_poll(self):
+        outsider = LocalIdentity.generate()
+        client = HttpMessageTransport(
+            self.client.endpoint, outsider, clock_ms=self.clock,
+            allow_insecure_loopback=True,
+        )
+        with self.assertRaises(MessageRejected):
+            client.exchange([], [])
+
     def test_public_cleartext_http_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "loopback"):
             HttpMessageTransport("http://192.0.2.10:8787", self.a)
