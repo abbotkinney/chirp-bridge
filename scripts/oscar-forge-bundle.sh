@@ -9,7 +9,9 @@ set -a
 set +a
 : "${OSCAR_BACKUP_DIR:?Set OSCAR_BACKUP_DIR to the external SSD mount}"
 if [ ! -d "$OSCAR_BACKUP_DIR" ]; then echo "Backup disk is not mounted: $OSCAR_BACKUP_DIR" >&2; exit 1; fi
-if [ "$(stat -c %d "$ROOT")" = "$(stat -c %d "$OSCAR_BACKUP_DIR")" ]; then
+ROOT_DEV="$(python -c 'import os,sys; print(os.stat(sys.argv[1]).st_dev)' "$ROOT")"
+BACKUP_DEV="$(python -c 'import os,sys; print(os.stat(sys.argv[1]).st_dev)' "$OSCAR_BACKUP_DIR")"
+if [ "$ROOT_DEV" = "$BACKUP_DEV" ]; then
   echo "Refusing Git bundle on same filesystem as local clone." >&2
   exit 1
 fi
@@ -19,5 +21,11 @@ TMP="$FINAL.tmp"
 git -C "$ROOT" bundle create "$TMP" --all
 git -C "$ROOT" bundle verify "$TMP"
 mv "$TMP" "$FINAL"
-find "$OSCAR_BACKUP_DIR" -maxdepth 1 -type f -name 'chirp-bridge-*.bundle' -printf '%T@ %p\n' | sort -nr | awk 'NR>6 { $1=""; sub(/^ /,""); print }' | while IFS= read -r old; do rm -f -- "$old"; done
+python - "$OSCAR_BACKUP_DIR" <<'PY'
+from pathlib import Path
+import sys
+files = sorted(Path(sys.argv[1]).glob("chirp-bridge-*.bundle"), key=lambda p: p.stat().st_mtime, reverse=True)
+for old in files[6:]:
+    old.unlink()
+PY
 echo "Verified source-history bundle: $FINAL"
