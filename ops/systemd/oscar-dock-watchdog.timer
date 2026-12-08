@@ -1,0 +1,11 @@
+[Unit]
+Description=Oscar Dock five-minute babysitter
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=oscar-dock-watchdog.service
+
+[Install]
+WantedBy=timers.target

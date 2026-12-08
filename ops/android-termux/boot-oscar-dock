@@ -1,0 +1,9 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Termux:Boot entrypoint.
+set -eu
+ROOT="$HOME/chirp-bridge"
+STATE="$HOME/.local/state/oscar-dock"
+mkdir -p "$STATE"
+if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock || true; fi
+if pgrep -f '[s]upervise-oscar-dock.sh' >/dev/null 2>&1; then exit 0; fi
+nohup "$ROOT/ops/android-termux/supervise-oscar-dock.sh" >> "$STATE/supervisor.log" 2>&1 </dev/null &

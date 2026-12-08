@@ -1,0 +1,33 @@
+name: Oscar Dock tests
+
+on:
+  pull_request:
+    paths:
+      - "oscar/**"
+      - "tests/test_oscar_dock.py"
+      - ".github/workflows/oscar-dock-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "oscar/**"
+      - "tests/test_oscar_dock.py"
+      - ".github/workflows/oscar-dock-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile Oscar modules
+        run: python -m py_compile oscar/oscar.py oscar/dock_runtime.py
+      - name: Test Oscar Dock
+        run: python -m unittest discover -s tests -p "test_oscar_dock.py" -v
