@@ -91,6 +91,7 @@ class GenesisVault(context: Context) {
             decode(requireNotNull(prefs.getString(KEY_IV, null))),
             decode(requireNotNull(prefs.getString(KEY_CIPHER, null)))
         )
+        try {
         val publicRaw = decode(publicText)
         check(publicRaw.size == RAW_KEY_BYTES && privateRaw.size == RAW_KEY_BYTES) {
             "Stored Ed25519 key length is invalid."
@@ -130,6 +131,9 @@ class GenesisVault(context: Context) {
             record.isNull("parent")
         ) { "Genesis record does not match the verified identity." }
         return Birth(peerId, createdAt, genesis, true)
+        } finally {
+            privateRaw.fill(0)
+        }
     }
 
     /**
@@ -180,7 +184,7 @@ class GenesisVault(context: Context) {
         require(existingKeys.none { prefs.contains(it) }) {
             "This device already has Oscar identity data. Refusing to overwrite or repair it automatically."
         }
-        require(passphrase.concatToString().length >= 12) { "Recovery passphrase is too short." }
+        require(passphrase.size >= 12) { "Recovery passphrase is too short." }
         require(packageBytes.size in RECOVERY_MIN_BYTES..RECOVERY_MAX_BYTES) { "Recovery file size is invalid." }
         require(packageBytes.copyOfRange(0, RECOVERY_MAGIC.size).contentEquals(RECOVERY_MAGIC)) {
             "This is not a Phonecian Oscar recovery file."
@@ -205,6 +209,7 @@ class GenesisVault(context: Context) {
         }
         require(payload.getInt("schema") == RECOVERY_SCHEMA) { "Unsupported recovery file version." }
         val seed = decode(payload.getString("private_seed"))
+        try {
         require(seed.size == RAW_KEY_BYTES) { "Recovery identity seed has an invalid length." }
         val genesis = payload.getString("genesis_json")
         val record = JSONObject(genesis)
@@ -234,7 +239,7 @@ class GenesisVault(context: Context) {
         }
         require(valid) { "Recovery Genesis signature is invalid." }
 
-        val encrypted = try { encrypt(seed) } finally { seed.fill(0) }
+        val encrypted = encrypt(seed)
         val saved = prefs.edit()
             .putString(KEY_PEER_ID, peerId)
             .putString(KEY_PUBLIC, publicText)
@@ -246,6 +251,9 @@ class GenesisVault(context: Context) {
             .commit()
         check(saved) { "Could not persist restored identity." }
         return loadAndVerify(peerId)
+        } finally {
+            seed.fill(0)
+        }
     }
 
     private fun recoveryKey(passphrase: CharArray, salt: ByteArray): ByteArray {
