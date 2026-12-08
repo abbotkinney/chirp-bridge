@@ -102,8 +102,8 @@ class FilebaseAdapter:
 
     def pin_cid(self, cid: str, *, name: str = "phonecian-oscar") -> FilebasePinReceipt:
         """Ask Filebase to pin an existing CID; returns its asynchronous request ID."""
-        if not isinstance(cid, str) or not cid or len(cid) > MAX_CID_CHARS:
-            raise ValueError("CID must be 1-256 characters")
+        if (not isinstance(cid, str) or not re.fullmatch(r"[A-Za-z0-9]{1,256}", cid)):
+            raise ValueError("CID must be 1-256 alphanumeric multibase characters")
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,255}", name):
             raise ValueError("name must contain only letters, numbers, dot, underscore, or dash")
         self._authorize("pin")
