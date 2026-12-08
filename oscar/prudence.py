@@ -238,6 +238,8 @@ class PrudenceStore:
             raise InvalidRecord("record_id must contain 1..200 characters")
         if post.author_peer_id != author.peer_id:
             raise InvalidRecord("author identity does not match signing key")
+        if not isinstance(post.payload, dict):
+            raise InvalidRecord("post payload must be a JSON object")
         if post.hlc_wall_ms < 0 or post.hlc_logical < 0:
             raise InvalidRecord("HLC values must be nonnegative")
         if post.hlc_wall_ms > self.clock_ms() + self.max_clock_skew_ms:
@@ -271,9 +273,7 @@ class PrudenceStore:
             raise ReceiptRejected("receipt issuer does not match signing key")
         if not issuer.verify(canonical_bytes(receipt.unsigned()), receipt.signature_b64):
             raise ReceiptRejected("receipt signature verification failed")
-        if receipt.issuer_peer_id in self.trusted_issuers or not self.trusted_issuers:
-            trusted = True
-        else:
+        if receipt.issuer_peer_id not in self.trusted_issuers:
             raise ReceiptRejected("issuer is not in the configured trusted issuer set")
 
         conn = self._connect()
