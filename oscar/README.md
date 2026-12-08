@@ -75,3 +75,6 @@ This is a real HTTP transport tested between two independent SQLite stores on lo
 
 
 Peer polling is authenticated with a fresh Ed25519-signed request bound to the trusted peer ID and a short timestamp window. Responses are scoped to messages addressed to that peer, so an empty poll cannot enumerate another peer's queues. A received durable-delivery receipt is marked sent after it is included in the response; if that response is lost, the sender's still-pending envelope is retried and the exact duplicate causes the receipt to be queued again.
+
+
+Peer public keys must be provisioned through an owner-approved channel before adding a peer to the trust list. The signed exchange authenticates an existing trust relationship; it is not a peer-discovery or key-enrollment mechanism.
