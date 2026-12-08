@@ -17,11 +17,12 @@ class HttpTransportTests(unittest.TestCase):
         self.clock = lambda: self.now
         self.a = LocalIdentity.generate()
         self.b = LocalIdentity.generate()
+        self.c = LocalIdentity.generate()
         self.store_a = MessageStore(
             Path(self.tmp.name) / "a.db", self.a, [self.b.peer], clock_ms=self.clock
         )
         self.store_b = MessageStore(
-            Path(self.tmp.name) / "b.db", self.b, [self.a.peer], clock_ms=self.clock
+            Path(self.tmp.name) / "b.db", self.b, [self.a.peer, self.c.peer], clock_ms=self.clock
         )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_peer_handler(self.store_b))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -57,7 +58,7 @@ class HttpTransportTests(unittest.TestCase):
 
     def test_authenticated_empty_poll_receives_only_its_messages(self):
         self.store_b.enqueue(self.a.peer, {"kind": "private-to-a"})
-        self.store_b.enqueue(self.b.peer, {"kind": "private-to-b"})
+        self.store_b.enqueue(self.c.peer, {"kind": "private-to-c"})
         batch = self.client.exchange([], [])
         self.assertEqual(len(batch.inbound_envelopes), 1)
         self.assertEqual(batch.inbound_envelopes[0]["recipient_peer_id"], self.a.peer.peer_id)
