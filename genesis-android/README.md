@@ -50,3 +50,17 @@ The encrypted recovery/export and restore flow is implemented in this branch. Th
 - Android Keystore AES key is non-exportable. Hardware-backed protection depends on device support and is not assumed.
 - The Ed25519 private key exists in app memory during signing/verification; the persisted copy is encrypted.
 - Clearing app data or uninstalling destroys the local vault unless a recovery mechanism is configured. Do not treat v0.1 as production identity custody.
+
+## Required device acceptance test
+
+Before treating this milestone as dependable, test on a physical Android device:
+
+1. Wake Oscar and record the displayed peer ID.
+2. Export a recovery file using a unique passphrase of at least 12 characters.
+3. Confirm the saved file is non-empty and keep the passphrase separately.
+4. On a clean app installation or second device, restore from that file.
+5. Confirm the restored peer ID exactly matches the original.
+6. Attempt a restore over an existing identity and confirm the app refuses.
+7. Attempt a restore with a wrong passphrase and confirm no identity is created.
+
+CI compilation is not a substitute for these device-level checks. PBKDF2 latency and the full export/restore flow must be observed on the target device before release.
