@@ -56,3 +56,19 @@ Run the trust and message tests with the command above. The message layer uses t
 The receiver creates its signed `durably-stored` receipt in the same SQLite transaction as the inbox insert. Therefore a crash cannot leave an accepted message without a recoverable receipt. Receipts are themselves queued durably and bounded by the same queue limits. A transport must retry until it receives confirmation that a queued receipt was accepted.
 
 The current test adapter simulates a direct peer link between two independent SQLite stores. It validates the sync contract and authenticated acknowledgement flow, but it is not a live network transport. No WebRTC, HTTPS listener, signaling service, relay, peer discovery, NAT traversal, or background sync loop is included yet. Those are replaceable adapter implementations to add only after the contract is tested. Sync never executes message payloads.
+
+## Phase D — first real peer transport (HTTPS / loopback HTTP tests)
+
+`http_transport.py` implements the Phase C adapter over a bounded JSON exchange endpoint. The client uses the platform TLS trust store and verifies HTTPS certificates normally. Cleartext HTTP is rejected except when explicitly enabled for loopback development/tests. The server handler is designed to run behind a TLS reverse proxy or a TLS-enabled host; do not expose a cleartext listener to a LAN or the public internet.
+
+The exchange carries only signed envelopes and signed durable-delivery receipts. The receiver verifies each item through the existing `MessageStore`; exact duplicate envelopes are treated as safe retries only when their canonical content matches the already-committed record. Payloads remain inert JSON. There is no remote shell, plugin invocation, task execution, automatic peer discovery, or background retry loop.
+
+Run the full suite with:
+
+    python3 -m pip install -r oscar/requirements-trust.txt
+    python3 -m unittest discover -s oscar -p 'test_*.py' -v
+
+This is a real HTTP transport tested between two independent SQLite stores on loopback. It is not yet a deployed public peer, a WebRTC data channel, a NAT traversal solution, or proof of operation across two physical devices. A production node still needs an explicitly configured HTTPS endpoint, trusted peer keys, firewall policy, and owner-managed TLS deployment.
+
+
+Peer polling is authenticated with a fresh Ed25519-signed request bound to the trusted peer ID and a short timestamp window. Responses are scoped to messages addressed to that peer, so an empty poll cannot enumerate another peer's queues. A received durable-delivery receipt is marked sent after it is included in the response; if that response is lost, the sender's still-pending envelope is retried and the exact duplicate causes the receipt to be queued again.
