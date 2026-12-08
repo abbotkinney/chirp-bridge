@@ -1,0 +1,12 @@
+# Oscar runtime data and private configuration
+oscar-data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+dashboard/status.json
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
