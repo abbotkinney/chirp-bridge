@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable
 
 from message_bus import MessageRejected, MessageStore
-from prudence import LocalIdentity, canonical_bytes
+from prudence import LocalIdentity, PeerIdentity, canonical_bytes
 
 PROTOCOL_PATH = "/v1/exchange"
 MAX_BATCH_SIZE = 100
@@ -44,6 +44,7 @@ class HttpMessageTransport:
         self,
         endpoint: str,
         identity: LocalIdentity,
+        remote_peer: PeerIdentity,
         *,
         timeout_seconds: float = 10.0,
         clock_ms: Callable[[], int] | None = None,
@@ -66,7 +67,10 @@ class HttpMessageTransport:
             raise ValueError("max_batch_size must be between 1 and 100")
         if not isinstance(identity, LocalIdentity):
             raise ValueError("a local signing identity is required for peer authentication")
+        if not isinstance(remote_peer, PeerIdentity):
+            raise ValueError("the expected remote peer identity is required")
         self.identity = identity
+        self.remote_peer = remote_peer
         self.clock_ms = clock_ms or (lambda: time.time_ns() // 1_000_000)
         self.endpoint = endpoint.rstrip("/") + (
             "" if parsed.path.rstrip("/").endswith(PROTOCOL_PATH) else PROTOCOL_PATH
@@ -120,9 +124,22 @@ class HttpMessageTransport:
             result = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise MessageRejected("peer response is not valid JSON") from exc
-        required = {"protocol", "inbound_envelopes", "delivery_receipts", "accepted_receipt_ids"}
+        required = {
+            "protocol", "server_peer_id", "timestamp_ms", "nonce",
+            "inbound_envelopes", "delivery_receipts", "accepted_receipt_ids",
+            "signature_b64",
+        }
         if not isinstance(result, dict) or set(result) != required or result["protocol"] != 1:
             raise MessageRejected("peer response schema or protocol is invalid")
+        if result["server_peer_id"] != self.remote_peer.peer_id:
+            raise MessageRejected("response came from an unexpected peer")
+        if type(result["timestamp_ms"]) is not int or not isinstance(result["nonce"], str):
+            raise MessageRejected("peer response authentication values are invalid")
+        if abs(self.clock_ms() - result["timestamp_ms"]) > 120_000:
+            raise MessageRejected("peer response timestamp is outside the allowed window")
+        unsigned = {key: value for key, value in result.items() if key != "signature_b64"}
+        if not self.remote_peer.verify(canonical_bytes(unsigned), result["signature_b64"]):
+            raise MessageRejected("peer response signature verification failed")
         for field in ("inbound_envelopes", "delivery_receipts", "accepted_receipt_ids"):
             if not isinstance(result[field], list) or len(result[field]) > self.max_batch_size:
                 raise MessageRejected(f"peer response {field} exceeds configured limit")
@@ -269,11 +286,18 @@ def make_peer_handler(store: MessageStore, *, max_batch_size: int = MAX_BATCH_SI
                     item for item in store.pending_receipts(max_batch_size)
                     if caller_peer_id is not None and item["sender_peer_id"] == caller_peer_id
                 ]
-                response = {
+                response_unsigned = {
                     "protocol": 1,
+                    "server_peer_id": store.identity.peer.peer_id,
+                    "timestamp_ms": store.clock_ms(),
+                    "nonce": str(uuid.uuid4()),
                     "inbound_envelopes": outbound,
                     "delivery_receipts": receipts_for_caller,
                     "accepted_receipt_ids": accepted_receipt_ids,
+                }
+                response = {
+                    **response_unsigned,
+                    "signature_b64": store.identity.sign(canonical_bytes(response_unsigned)),
                 }
                 # A sent receipt is re-queued if the peer retries the exact
                 # original envelope after a lost response.
