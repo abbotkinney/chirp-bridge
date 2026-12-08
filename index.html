@@ -58,11 +58,26 @@ let writer = null, ws = null, pc = null, dc = null, scanStream = null, activeRec
 // The API credential is entered by the operator and kept only in page memory.
 // It is never embedded in the published PWA or persisted in browser storage.
 let blobApiToken = null;
-function getBlobApiToken() {
+async function getBlobApiToken() {
  if (blobApiToken) return blobApiToken;
- const value = window.prompt('Enter the Chirp Bridge blob API token (32+ characters).');
- if (value && value.length >= 32) blobApiToken = value;
- return blobApiToken;
+ const invite = window.prompt('Enter a Chirp Bridge enrollment invite code.');
+ if (!invite) return null;
+ const deviceName = window.prompt('Name this device (for example: Android phone).') || 'Unnamed device';
+ try {
+  const response = await fetch('/api/devices/register', {
+   method: 'POST',
+   headers: { 'Content-Type': 'application/json' },
+   body: JSON.stringify({ invite_code: invite, device_name: deviceName })
+  });
+  if (!response.ok) throw new Error('Enrollment rejected');
+  const result = await response.json();
+  blobApiToken = result.device_token;
+  appendLog('AUTH', 'This device is enrolled. Keep its credential private; revoke it if this device is lost.');
+  return blobApiToken;
+ } catch (_) {
+  appendLog('AUTH', 'Device enrollment failed. Check the invite code and API connection.');
+  return null;
+ }
 }
 const seen = new Set(), wantedBlobs = new Map(), enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -157,7 +172,7 @@ async function resolveBlob(hex, meta) {
  try {
  // Use the page's HTTPS origin. A same-origin /api route can be reverse-proxied
  // to the daemon later; the current static preview does not implement that API.
- const apiToken = getBlobApiToken();
+ const apiToken = await getBlobApiToken();
  if (!apiToken) return;
  const blobUrl = new URL(`/api/blobs/${encodeURIComponent(hex)}`, location.origin);
  const r = await fetch(blobUrl, { credentials: 'same-origin', headers: { Authorization: `Bearer ${apiToken}` } });
