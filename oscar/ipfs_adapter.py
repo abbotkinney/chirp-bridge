@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import re
 import secrets
 import urllib.error
 import urllib.parse
@@ -118,8 +119,8 @@ class LocalIpfsAdapter:
             raise ValueError("object exceeds configured byte limit")
         if not isinstance(filename, str) or not filename or len(filename) > 128:
             raise ValueError("filename must be 1-128 characters")
-        if "/" in filename or "\\\\" in filename or "\\r" in filename or "\\n" in filename:
-            raise ValueError("filename must be a simple name")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", filename) or filename in {".", ".."}:
+            raise ValueError("filename must contain only letters, numbers, dot, underscore, or dash")
         self._authorize("publish", {"bytes": len(data), "requests": 1})
         boundary = "----oscar-" + secrets.token_hex(16)
         prefix = (
