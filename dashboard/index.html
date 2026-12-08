@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Oscar Console</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#151f31;--muted:#9aabc2;--line:#2a3a52;--accent:#69e0c0;--warn:#ffca72}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1d3650 0,#0b1220 58%);color:#edf4ff;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:980px;margin:auto;padding:24px 16px 56px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(2rem,7vw,3.2rem);margin:0;letter-spacing:-.05em}h1 span{color:var(--accent)}.sub,.muted{color:var(--muted)}
+.pill{border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:.82rem;color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:22px 0}
+.card{background:linear-gradient(145deg,#19283d,#111b2b);border:1px solid var(--line);border-radius:18px;padding:17px;min-width:0}
+.k{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}.v{font-size:1.65rem;font-weight:700;margin-top:5px;overflow-wrap:anywhere}
+h2{font-size:1.1rem;margin:0 0 12px}.bar{height:9px;background:#29374a;border-radius:9px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--accent)}
+.row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.resource{padding:14px 0;border-top:1px solid var(--line)}.resource:first-child{border-top:0}
+button,.file{display:inline-block;background:#173c48;color:#dffdf4;border:1px solid #347c78;border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer}
+input{max-width:100%}footer{margin-top:20px;font-size:.85rem;color:var(--muted)}.notice{border-left:3px solid var(--warn);padding:10px 13px;background:#2b261c;border-radius:8px;color:#f6dfb7}
+a{color:var(--accent)}@media(max-width:520px){main{padding:18px 12px 40px}.card{padding:14px}}
+</style></head>
+<body><main>
+<header><div><h1>Oscar <span>Console</span></h1><div class="sub">The free-capacity coordinator · Chirp Bridge</div></div><span class="pill" id="connection">NO LIVE CONNECTION</span></header>
+<section class="grid">
+<div class="card"><div class="k">Resource pools</div><div class="v" id="pools">—</div><div class="muted">In latest snapshot</div></div>
+<div class="card"><div class="k">Enabled pools</div><div class="v" id="enabled">—</div><div class="muted">Eligible for admission checks</div></div>
+<div class="card"><div class="k">Resource groups</div><div class="v" id="groups">—</div><div class="muted">Aggregated by resource and unit</div></div>
+<div class="card"><div class="k">Spending ceiling</div><div class="v">$0.00</div><div class="muted">Paid fallback disabled</div></div>
+</section>
+<section class="card"><div class="row"><h2>Resource capacity</h2><span class="muted" id="updated">No snapshot loaded</span></div>
+<div id="resources" class="muted">No Oscar status snapshot is available yet. Import a JSON snapshot exported by Oscar, or wait for the independent GitLab Pages copy to be configured.</div></section>
+<section class="card" style="margin-top:12px"><h2>Load a local Oscar snapshot</h2><p class="muted">Choose a JSON file exported with <code>python oscar/oscar.py export-status</code>. The file is read in this browser tab; it is not uploaded.</p>
+<label class="file">Choose status.json <input id="file" type="file" accept="application/json,.json" hidden></label>
+<p class="muted" id="loadresult" role="status">No file selected.</p></section>
+<section class="notice" style="margin-top:14px"><strong>Honest status:</strong> this console is a static monitor, not yet a live scheduler or authenticated operator API. GitLab Pages project access control must be enabled by the project owner before private deployment. A snapshot is only as current as its export time.</section>
+<footer>Oscar Console v1 · Zero-dollar policy · No provider credentials, pool IDs, task names, notes or evidence URLs are displayed.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function fmt(n){return Number(n||0).toLocaleString(undefined,{maximumFractionDigits:2})}
+function render(d){
+ if(!d||d.schema_version!==1||!d.policy||d.policy.budget_ceiling_usd!==0||!Array.isArray(d.resources))throw Error("Unsupported or unsafe Oscar snapshot");
+ $("pools").textContent=fmt(d.summary?.pool_count);$("enabled").textContent=fmt(d.summary?.enabled_pool_count);$("groups").textContent=fmt(d.summary?.resource_group_count);
+ $("connection").textContent="SNAPSHOT LOADED";
+ const date=d.generated_at?new Date(d.generated_at):null;$("updated").textContent=date&&!isNaN(date)?"Exported "+date.toLocaleString():"Timestamp unavailable";
+ const age=date?(Date.now()-date.getTime())/3600000:Infinity;
+ $("connection").style.color=age>24?"#ffca72":"#69e0c0";
+ $("resources").innerHTML="";
+ if(!d.resources.length){$("resources").textContent="Oscar ledger is empty. No resource pools have been registered.";return}
+ for(const r of d.resources){
+  const el=document.createElement("div");el.className="resource";
+  const top=document.createElement("div");top.className="row";
+  const name=document.createElement("strong");name.textContent=r.resource+" · "+r.unit;
+  const pct=document.createElement("span");pct.textContent=fmt(r.utilization_pct)+"% used or reserved";
+  top.append(name,pct);
+  const bar=document.createElement("div");bar.className="bar";const fill=document.createElement("i");fill.style.width=Math.min(100,Math.max(0,Number(r.utilization_pct)||0))+"%";bar.append(fill);
+  const detail=document.createElement("div");detail.className="muted";detail.textContent=fmt(r.available)+" available / "+fmt(r.capacity)+" total · "+fmt(r.used)+" used · "+fmt(r.reserved)+" reserved · "+r.pool_count+" pools";
+  el.append(top,bar,detail);$("resources").append(el);
+ }
+ if(age>24){$("loadresult").textContent="Warning: this snapshot is more than 24 hours old."}else{$("loadresult").textContent="Snapshot validated and displayed locally."}
+}
+$("file").addEventListener("change",async e=>{const f=e.target.files?.[0];if(!f)return;try{render(JSON.parse(await f.text()))}catch(err){$("loadresult").textContent="Could not load snapshot: "+err.message}});
+fetch("./status.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("not published");return r.json()}).then(render).catch(()=>{});
+</script></body></html>
