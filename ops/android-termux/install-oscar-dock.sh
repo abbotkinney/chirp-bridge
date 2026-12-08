@@ -13,9 +13,19 @@ fi
 pkg update -y
 pkg install -y python git curl termux-api
 if [ ! -d "$ROOT/.git" ]; then
-  if ! git clone https://gitlab.com/phonecian-group/chirp-bridge.git "$ROOT"; then
+  if git clone https://gitlab.com/phonecian-group/chirp-bridge.git "$ROOT"; then
+    if [ ! -f "$ROOT/ops/android-termux/boot-oscar-dock" ]; then
+      echo "GitLab mirror is behind; falling back to GitHub for the bootstrap copy."
+      rm -rf "$ROOT"
+      git clone https://github.com/abbotkinney/chirp-bridge.git "$ROOT"
+    fi
+  else
     git clone https://github.com/abbotkinney/chirp-bridge.git "$ROOT"
   fi
+fi
+if [ ! -f "$ROOT/ops/android-termux/boot-oscar-dock" ]; then
+  echo "This checkout does not contain Oscar Dock v1. Update the local repo before installing." >&2
+  exit 1
 fi
 if [ ! -f "$CONFIG/env" ]; then
   TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
