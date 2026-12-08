@@ -36,3 +36,5 @@ jobs:
           name: phonecian-oscar-genesis-debug-apk
           path: genesis-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+# Keep the Android build workflow in sync with the recovery hardening milestone.
