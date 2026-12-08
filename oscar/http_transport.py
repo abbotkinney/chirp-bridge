@@ -201,6 +201,8 @@ def make_peer_handler(store: MessageStore, *, max_batch_size: int = MAX_BATCH_SI
                     accepted_receipt_ids.append(receipt["message_id"])
 
                 for envelope in envelopes:
+                    if not isinstance(envelope, dict):
+                        raise MessageRejected("envelope must be an object")
                     if envelope.get("sender_peer_id") != caller_peer_id:
                         raise MessageRejected("envelope sender does not match exchange peer")
                     try:
@@ -240,6 +242,10 @@ def make_peer_handler(store: MessageStore, *, max_batch_size: int = MAX_BATCH_SI
                     "delivery_receipts": receipts_for_caller,
                     "accepted_receipt_ids": accepted_receipt_ids,
                 }
+                # A sent receipt is re-queued if the peer retries the exact
+                # original envelope after a lost response.
+                for receipt in receipts_for_caller:
+                    store.mark_receipt_sent(receipt["message_id"])
                 self._reply(200, response)
             except (MessageRejected, ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
                 self._reply(400, {"error": "exchange-rejected"})
