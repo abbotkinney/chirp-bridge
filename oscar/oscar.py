@@ -114,6 +114,47 @@ def report(a):
           "verified_at":p["verified_at"],"source":p["source"],"billing":"$0-only","enabled":bool(p["enabled"])})
     out({"program":"Oscar","ethos":"authorized spare capacity only; never bypass limits","pools":pools,"pool_count":len(pools)})
 
+def export_status(a):
+    """Write a privacy-minimized, read-only dashboard snapshot."""
+    from datetime import datetime, timezone
+    c = db()
+    rows = c.execute("SELECT resource,unit,period,capacity,used,reserved,enabled,verified_at,resets_at FROM pools ORDER BY resource,unit,period").fetchall()
+    groups = {}
+    for p in rows:
+        key = (p["resource"], p["unit"], p["period"])
+        g = groups.setdefault(key, {"resource":p["resource"],"unit":p["unit"],"period":p["period"],
+            "capacity":0.0,"used":0.0,"reserved":0.0,"available":0.0,"pool_count":0,
+            "enabled_pool_count":0,"latest_verification":None,"next_reset":None})
+        g["capacity"] += p["capacity"]
+        g["used"] += p["used"]
+        g["reserved"] += p["reserved"]
+        g["available"] += max(0,p["capacity"]-p["used"]-p["reserved"]) if p["enabled"] else 0
+        g["pool_count"] += 1
+        g["enabled_pool_count"] += int(bool(p["enabled"]))
+        if p["verified_at"] is not None:
+            g["latest_verification"] = max(g["latest_verification"] or 0,p["verified_at"])
+        if p["resets_at"] is not None:
+            g["next_reset"] = min(g["next_reset"] or p["resets_at"],p["resets_at"])
+    resources=[]
+    for g in groups.values():
+        g["utilization_pct"] = round(100*(g["used"]+g["reserved"])/g["capacity"],2) if g["capacity"] else 0
+        resources.append(g)
+    now=int(time.time())
+    payload={"schema_version":1,"generated_at":datetime.fromtimestamp(now,timezone.utc).isoformat(),
+        "generated_at_unix":now,"source":"Oscar local ledger snapshot",
+        "policy":{"budget_ceiling_usd":0,"paid_fallback":False,"overages_allowed":False},
+        "summary":{"pool_count":len(rows),"enabled_pool_count":sum(int(bool(p["enabled"])) for p in rows),
+          "resource_group_count":len(resources),"ledger_mode":"local_snapshot"},
+        "resources":resources,
+        "privacy":{"provider_names_included":False,"pool_ids_included":False,"task_names_included":False,
+          "notes_included":False,"evidence_urls_included":False}}
+    target=Path(a.output)
+    target.parent.mkdir(parents=True,exist_ok=True)
+    tmp=target.with_name(target.name+".tmp")
+    tmp.write_text(json.dumps(payload,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+    tmp.replace(target)
+    out({"status":"exported","output":str(target),"pool_count":len(rows),"privacy_minimized":True})
+
 def disable(a):
     c=db(); c.execute("BEGIN IMMEDIATE")
     cur=c.execute("UPDATE pools SET enabled=0 WHERE id=?",(a.pool,)); c.commit()
@@ -128,6 +169,7 @@ def main():
     x=s.add_parser("reserve"); x.add_argument("--pool",required=True); x.add_argument("--amount",required=True,type=float); x.add_argument("--task",required=True); x.set_defaults(fn=reserve)
     x=s.add_parser("settle"); x.add_argument("--reservation",required=True); x.add_argument("--action",choices=["consume","release"],required=True); x.set_defaults(fn=settle)
     x=s.add_parser("report"); x.set_defaults(fn=report)
+    x=s.add_parser("export-status"); x.add_argument("--output",default="dashboard/status.json"); x.set_defaults(fn=export_status)
     x=s.add_parser("disable"); x.add_argument("--pool",required=True); x.set_defaults(fn=disable)
     a=p.parse_args(); a.fn(a)
 
