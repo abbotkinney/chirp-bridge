@@ -1,22 +1,40 @@
-# chirp-bridge
+# Chirp Bridge
 
 Offline-first multi-band binary mesh terminal.
 
-## GitHub Pages
+## Version 1 — Three-tier foundation
 
-The repository now includes a runnable root `index.html`, `manifest.json`, and `sw.js` service worker. The GitHub Actions workflow in `.github/workflows/pages.yml` publishes the repository root to GitHub Pages after pushes to `main`.
+V1 keeps the system deliberately small:
 
-Open the deployed Pages URL in a supported browser. The service worker caches the page and core assets so the app can reload after a browser or device restart, including when the device is temporarily offline. A reboot does not automatically launch the browser or reconnect to hardware; use the OTG, WS, or WebRTC controls after the page opens.
+1. **Source/build/release:** Git repository, CI validation and a static PWA release.
+2. **Application services:** the Rust/Axum daemon, SQLite device registry and local blob storage.
+3. **Network core:** the Rust `cb-router` protocol primitives, with replaceable transport adapters.
 
-## Local daemon client
+See [the V1 foundation specification](docs/V1_THREE_TIER_FOUNDATION.md).
 
-The same page is duplicated at `client/index.html` for the Rust daemon architecture described in `UNIFIED_CODEBASE.md`. The client can connect to a local USB-OTG serial radio, a WebSocket bridge on port `8765`, or a browser-to-browser WebRTC DataChannel.
+## Static PWA
 
-## Repository assets
+The root `index.html`, `manifest.json` and `sw.js` form the installable offline-capable client. The workflow `.github/workflows/pages-deploy.yml` validates and publishes the static client to GitHub Pages.
 
-- `index.html` — GitHub Pages entry point.
-- `manifest.json` — installable PWA metadata.
-- `sw.js` — offline cache and reload support.
-- `client/index.html` — daemon-served client copy.
-- `.github/workflows/pages.yml` — GitHub Pages deployment.
-- `UNIFIED_CODEBASE.md` — complete shared code reference.
+**Important:** GitHub Pages serves static files only. It does not host the Axum API, SQLite database or blob files. The browser's enrollment and blob API calls require the UI to be served from the same origin as the Axum daemon. The Pages preview therefore does not provide cloud enrollment or blob storage.
+
+## Local daemon
+
+The same UI is available at `client/index.html` for the Rust daemon. The daemon serves the client and API on the same origin. For local development, configure secrets and a blob directory before starting it:
+
+```sh
+export CHIRP_ENROLLMENT_SECRET="$(openssl rand -hex 32)"
+export CHIRP_ADMIN_SECRET="$(openssl rand -hex 32)"
+export CHIRP_BLOB_DIR="./var/chirp-blobs"
+cargo run -p cb-daemon
+```
+
+The default listener is port 8080. Keep secrets private. This is a local development baseline, not a hardened public deployment.
+
+## $0 operating rule
+
+No paid Render services, paid disks, paid sandboxes, trial-credit hosting, automatic upgrades or overages. Keep cloud features within free quotas and pause them when a quota is exhausted. Local functionality should remain usable.
+
+## Version 2
+
+The future V2 roadmap is provider-independent source mirrors, interchangeable backend providers, Iroh/libp2p transport adapters and IPFS/Kubo/Helia content distribution. Those are intentionally not V1 dependencies.

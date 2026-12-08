@@ -17,7 +17,7 @@ use axum::{
     Json, Router,
 };
 use rand::{rngs::OsRng, RngCore};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -94,7 +94,7 @@ fn hash_secret(value: &str) -> Vec<u8> {
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
-    headers.get(header::AUTHORIZATION)?.to_str()?.strip_prefix("Bearer ")
+    headers.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")
 }
 
 #[derive(Deserialize)]
@@ -107,7 +107,7 @@ struct RegisterRequest {
 struct RegisterResponse {
     device_id: String,
     device_token: String,
-    warning: &'static str,
+    warning: String,
 }
 
 pub fn router(state: BlobState) -> Router {
@@ -160,7 +160,7 @@ async fn register_device(
     Json(RegisterResponse {
         device_id,
         device_token,
-        warning: "Store this token securely. It is shown only once; revoke the device if lost.",
+        warning: "Store this token securely. It is shown only once; revoke the device if lost.".to_string(),
     }).into_response()
 }
 
