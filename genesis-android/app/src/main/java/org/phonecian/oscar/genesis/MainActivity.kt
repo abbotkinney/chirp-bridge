@@ -7,6 +7,11 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
+import android.widget.Toast
+import android.content.Intent
+import android.text.InputType
+import android.app.AlertDialog
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -17,6 +22,9 @@ class MainActivity : Activity() {
     private lateinit var identity: TextView
     private lateinit var wakeButton: Button
     private lateinit var vault: GenesisVault
+    private var pendingRecovery: ByteArray? = null
+    private val CREATE_RECOVERY = 4101
+    private val OPEN_RECOVERY = 4102
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +55,29 @@ class MainActivity : Activity() {
         hero.addView(identity)
         wakeButton = makeButton("WAKE OSCAR") { wakeOscar() }
         hero.addView(wakeButton)
+        hero.addView(makeButton("EXPORT ENCRYPTED RECOVERY") {
+            promptPassphrase("Create recovery file") { pass ->
+                try {
+                    pendingRecovery = vault.exportRecovery(pass)
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_TITLE, "phonecian-oscar-recovery.oscarex")
+                    }
+                    startActivityForResult(intent, CREATE_RECOVERY)
+                } catch (error: Exception) {
+                    pass.fill(0.toChar())
+                    Toast.makeText(this, error.message ?: "Export failed.", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+        hero.addView(makeButton("RESTORE FROM RECOVERY FILE") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            startActivityForResult(intent, OPEN_RECOVERY)
+        })
         addCard(hero)
 
         addText("THE FIRST QUESTS", 14, 0xFFB9A7FF.toInt(), true)
