@@ -69,6 +69,45 @@ class MessageEnvelope:
         return cls(**value)
 
 
+@dataclass(frozen=True)
+class DeliveryReceipt:
+    """Signed proof that the named recipient durably committed a message."""
+    message_id: str
+    sender_peer_id: str
+    recipient_peer_id: str
+    received_at_ms: int
+    status: str
+    signature_b64: str
+
+    def unsigned(self) -> dict[str, Any]:
+        return {
+            "message_id": self.message_id,
+            "sender_peer_id": self.sender_peer_id,
+            "recipient_peer_id": self.recipient_peer_id,
+            "received_at_ms": self.received_at_ms,
+            "status": self.status,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        result = self.unsigned()
+        result["signature_b64"] = self.signature_b64
+        return result
+
+    @classmethod
+    def from_dict(cls, value: dict[str, Any]) -> "DeliveryReceipt":
+        required = {"message_id", "sender_peer_id", "recipient_peer_id",
+                    "received_at_ms", "status", "signature_b64"}
+        if not isinstance(value, dict) or set(value) != required:
+            raise MessageRejected("delivery receipt fields are invalid")
+        for key in ("message_id", "sender_peer_id", "recipient_peer_id",
+                    "status", "signature_b64"):
+            if not isinstance(value[key], str):
+                raise MessageRejected(f"receipt {key} must be text")
+        if type(value["received_at_ms"]) is not int:
+            raise MessageRejected("receipt timestamp must be an integer")
+        return cls(**value)
+
+
 class MessageStore:
     """SQLite inbox/outbox with explicit peer trust and bounded admission."""
 
@@ -126,6 +165,13 @@ class MessageStore:
                 received_at_ms INTEGER NOT NULL,
                 expires_at_ms INTEGER NOT NULL,
                 acknowledged_at_ms INTEGER
+            )""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS message_receipts (
+                message_id TEXT PRIMARY KEY,
+                receipt_json TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                queued_at_ms INTEGER NOT NULL,
+                sent_at_ms INTEGER
             )""")
 
     def _queue_size(self, conn: sqlite3.Connection, table: str) -> tuple[int, int]:
@@ -237,6 +283,25 @@ class MessageStore:
                 (envelope.message_id, envelope.sender_peer_id, encoded, size,
                  now, envelope.expires_at_ms),
             )
+            receipt_unsigned = {
+                "message_id": envelope.message_id,
+                "sender_peer_id": envelope.sender_peer_id,
+                "recipient_peer_id": self.identity.peer.peer_id,
+                "received_at_ms": now,
+                "status": "durably-stored",
+            }
+            receipt = DeliveryReceipt(
+                **receipt_unsigned,
+                signature_b64=self.identity.sign(canonical_bytes(receipt_unsigned)),
+            )
+            receipt_json = canonical_bytes(receipt.to_dict()).decode("utf-8")
+            conn.execute(
+                """INSERT INTO message_receipts
+                (message_id,receipt_json,size_bytes,queued_at_ms)
+                VALUES(?,?,?,?)""",
+                (envelope.message_id, receipt_json,
+                 len(receipt_json.encode("utf-8")), now),
+            )
             conn.commit()
         except sqlite3.IntegrityError as exc:
             conn.rollback()
@@ -261,13 +326,64 @@ class MessageStore:
             ).fetchall()
         return [json.loads(row["envelope_json"]) for row in rows]
 
-    def mark_delivered(self, message_id: str) -> bool:
-        """Idempotently mark transport delivery after a remote durable ack."""
+    def accept_delivery_receipt(self, raw: DeliveryReceipt | dict[str, Any]) -> bool:
+        """Mark an outbound message delivered only after verifying recipient proof."""
+        receipt = DeliveryReceipt.from_dict(
+            raw.to_dict() if isinstance(raw, DeliveryReceipt) else raw
+        )
+        peer = self.trusted.get(receipt.recipient_peer_id)
+        if peer is None:
+            raise MessageRejected("delivery receipt signer is not trusted")
+        if receipt.sender_peer_id != self.identity.peer.peer_id:
+            raise MessageRejected("delivery receipt is for another sender")
+        if receipt.status != "durably-stored":
+            raise MessageRejected("delivery receipt status is not durable")
+        if receipt.received_at_ms > self.clock_ms() + self.max_clock_skew_ms:
+            raise MessageRejected("delivery receipt timestamp is in the future")
+        if not peer.verify(canonical_bytes(receipt.unsigned()), receipt.signature_b64):
+            raise MessageRejected("delivery receipt signature verification failed")
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT envelope_json FROM message_outbox WHERE message_id=?",
+                (receipt.message_id,),
+            ).fetchone()
+            if row is None:
+                conn.rollback()
+                raise MessageRejected("delivery receipt references an unknown message")
+            envelope = MessageEnvelope.from_dict(json.loads(row["envelope_json"]))
+            if envelope.recipient_peer_id != receipt.recipient_peer_id:
+                conn.rollback()
+                raise MessageRejected("delivery receipt is from the wrong recipient")
+            if receipt.received_at_ms < envelope.created_at_ms - self.max_clock_skew_ms:
+                conn.rollback()
+                raise MessageRejected("delivery receipt predates the message")
             cursor = conn.execute(
                 """UPDATE message_outbox SET delivered_at_ms=?
                 WHERE message_id=? AND delivered_at_ms IS NULL""",
+                (receipt.received_at_ms, receipt.message_id),
+            )
+            conn.commit()
+            return cursor.rowcount == 1
+
+    def pending_receipts(self, limit: int = 100) -> list[dict[str, Any]]:
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT receipt_json FROM message_receipts
+                WHERE sent_at_ms IS NULL ORDER BY queued_at_ms,message_id LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [json.loads(row["receipt_json"]) for row in rows]
+
+    def mark_receipt_sent(self, message_id: str) -> bool:
+        """Mark a queued receipt sent only after the adapter confirms peer acceptance."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            cursor = conn.execute(
+                """UPDATE message_receipts SET sent_at_ms=?
+                WHERE message_id=? AND sent_at_ms IS NULL""",
                 (self.clock_ms(), message_id),
             )
             conn.commit()
