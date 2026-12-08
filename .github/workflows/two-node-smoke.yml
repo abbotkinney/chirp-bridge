@@ -1,0 +1,30 @@
+name: Chirp V1 Two-Node Smoke Test
+on:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "scripts/two-node-smoke.sh"
+      - ".github/workflows/two-node-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  two-node-local-exchange:
+    name: Run two-device exchange in temporary runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+      - name: Install test utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl openssl python3
+      - name: Run two-node exchange
+        run: bash scripts/two-node-smoke.sh
