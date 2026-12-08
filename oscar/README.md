@@ -70,3 +70,6 @@ Run the full suite with:
     python3 -m unittest discover -s oscar -p 'test_*.py' -v
 
 This is a real HTTP transport tested between two independent SQLite stores on loopback. It is not yet a deployed public peer, a WebRTC data channel, a NAT traversal solution, or proof of operation across two physical devices. A production node still needs an explicitly configured HTTPS endpoint, trusted peer keys, firewall policy, and owner-managed TLS deployment.
+
+
+Peer polling is authenticated with a fresh Ed25519-signed request bound to the trusted peer ID and a short timestamp window. Responses are scoped to messages addressed to that peer, so an empty poll cannot enumerate another peer's queues. A received durable-delivery receipt is marked sent after it is included in the response; if that response is lost, the sender's still-pending envelope is retried and the exact duplicate causes the receipt to be queued again.
