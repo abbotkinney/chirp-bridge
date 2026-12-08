@@ -104,12 +104,35 @@ class MessageStoreTests(unittest.TestCase):
 
     def test_delivery_and_inbox_ack_are_idempotent(self):
         env = self.sender.enqueue(self.b.peer, {"kind": "notice"})
-        self.assertTrue(self.sender.mark_delivered(env.message_id))
-        self.assertFalse(self.sender.mark_delivered(env.message_id))
         self.receiver.receive(env)
+        receipt = self.receiver.pending_receipts()[0]
+        self.assertTrue(self.sender.accept_delivery_receipt(receipt))
+        self.assertFalse(self.sender.accept_delivery_receipt(receipt))
         self.assertTrue(self.receiver.acknowledge_inbox(env.message_id))
         self.assertFalse(self.receiver.acknowledge_inbox(env.message_id))
         self.assertEqual(self.receiver.pending_inbox(), [])
+
+    def test_signed_receipt_survives_receiver_restart(self):
+        env = self.sender.enqueue(self.b.peer, {"kind": "durable-ack"})
+        self.receiver.receive(env)
+        restarted = MessageStore(
+            self.path_b, self.b, [self.a.peer], clock_ms=self.clock
+        )
+        receipt = restarted.pending_receipts()[0]
+        self.assertEqual(receipt["message_id"], env.message_id)
+        self.assertTrue(self.sender.accept_delivery_receipt(receipt))
+
+    def test_receipt_queue_is_bounded_atomically(self):
+        limited = MessageStore(
+            Path(self.tmp.name) / "receipt-limit.sqlite3", self.b, [self.a.peer],
+            clock_ms=self.clock, max_queue_messages=1,
+        )
+        first = self.sender.enqueue(self.b.peer, {"kind": "first"})
+        second = self.sender.enqueue(self.b.peer, {"kind": "second"})
+        limited.receive(first)
+        with self.assertRaisesRegex(MessageRejected, "capacity"):
+            limited.receive(second)
+        self.assertEqual(len(limited.pending_inbox()), 1)
 
     def test_expired_unacked_messages_release_queue_capacity(self):
         limited = MessageStore(
