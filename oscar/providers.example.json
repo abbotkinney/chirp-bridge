@@ -1,0 +1,34 @@
+{
+  "policy": {
+    "currency_ceiling": 0,
+    "allow_paid_fallback": false,
+    "require_official_quota_source": true,
+    "require_owner_opt_in_for_donated_compute": true
+  },
+  "providers": [
+    {
+      "name": "GitLab CI",
+      "resource": "compute_seconds",
+      "status": "unverified",
+      "source": "https://docs.gitlab.com/ci/pipelines/compute_minutes/"
+    },
+    {
+      "name": "Forgejo Actions",
+      "resource": "compute_seconds",
+      "status": "unverified",
+      "source": "https://forgejo.org/docs/latest/admin/actions/"
+    },
+    {
+      "name": "Tencent EdgeOne Makers",
+      "resource": "api_calls",
+      "status": "unverified",
+      "source": "https://pages.edgeone.ai/pricing"
+    },
+    {
+      "name": "Volunteer node",
+      "resource": "compute_seconds",
+      "status": "disabled_until_owner_opt_in",
+      "source": "owner-provided signed node registration"
+    }
+  ]
+}

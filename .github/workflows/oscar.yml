@@ -1,0 +1,30 @@
+name: Oscar Resource Ledger Tests
+
+on:
+  pull_request:
+    paths:
+      - "oscar/**"
+      - ".github/workflows/oscar.yml"
+  push:
+    branches: [main]
+    paths:
+      - "oscar/**"
+      - ".github/workflows/oscar.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-oscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test ledger, reservations, and hard quota stop
+        run: python -m unittest discover -s oscar -p 'test_*.py' -v
+      - name: Show empty resource ledger
+        run: python oscar/oscar.py report

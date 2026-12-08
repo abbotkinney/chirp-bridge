@@ -1,0 +1,37 @@
+name: Chirp Foreign Forge Mirrors
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chirp-foreign-forge-mirrors
+  cancel-in-progress: false
+
+jobs:
+  mirror-main:
+    name: One-way mirror to optional foreign forges
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install URL parser
+        run: python3 --version
+      - name: Push approved main branch to configured mirrors
+        env:
+          GITLAB_MIRROR_URL: ${{ secrets.GITLAB_MIRROR_URL }}
+          GITLAB_MIRROR_USERNAME: ${{ secrets.GITLAB_MIRROR_USERNAME }}
+          GITLAB_MIRROR_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+          CODEBERG_MIRROR_URL: ${{ secrets.CODEBERG_MIRROR_URL }}
+          CODEBERG_MIRROR_USERNAME: ${{ secrets.CODEBERG_MIRROR_USERNAME }}
+          CODEBERG_MIRROR_TOKEN: ${{ secrets.CODEBERG_MIRROR_TOKEN }}
+        run: bash scripts/push-foreign-mirrors.sh

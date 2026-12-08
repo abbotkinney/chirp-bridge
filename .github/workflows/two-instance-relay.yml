@@ -1,0 +1,33 @@
+name: Chirp V1 Two-Instance Relay Test
+
+on:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "scripts/two-instance-relay-smoke.sh"
+      - ".github/workflows/two-instance-relay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chirp-two-instance-relay-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  two-instance-relay:
+    name: Relay blob between two independent daemon instances
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+      - name: Install test utilities
+        run: sudo apt-get update && sudo apt-get install -y curl openssl python3
+      - name: Run two-instance relay test
+        run: bash scripts/two-instance-relay-smoke.sh
