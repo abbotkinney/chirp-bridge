@@ -1,0 +1,11 @@
+[Unit]
+Description=Oscar Dock weekly integrity audit
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=oscar-dock-integrity.service
+
+[Install]
+WantedBy=timers.target
