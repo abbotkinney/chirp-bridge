@@ -57,6 +57,9 @@ The receiver creates its signed `durably-stored` receipt in the same SQLite tran
 
 The current test adapter simulates a direct peer link between two independent SQLite stores. It validates the sync contract and authenticated acknowledgement flow, but it is not a live network transport. No WebRTC, HTTPS listener, signaling service, relay, peer discovery, NAT traversal, or background sync loop is included yet. Those are replaceable adapter implementations to add only after the contract is tested. Sync never executes message payloads.
 
+
+A sync pass is explicitly invoked and bounded; it does not run a hidden retry loop. The host application decides when to call `sync_once()`, allowing battery, connectivity, and operator policy to govern network activity.
+
 ## Phase D — first real peer transport (HTTPS / loopback HTTP tests)
 
 `http_transport.py` implements the Phase C adapter over a bounded JSON exchange endpoint. The client uses the platform TLS trust store and verifies HTTPS certificates normally. Cleartext HTTP is rejected except when explicitly enabled for loopback development/tests. The server handler is designed to run behind a TLS reverse proxy or a TLS-enabled host; do not expose a cleartext listener to a LAN or the public internet.
