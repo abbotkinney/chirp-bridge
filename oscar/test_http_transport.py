@@ -27,7 +27,10 @@ class HttpTransportTests(unittest.TestCase):
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         endpoint = f"http://127.0.0.1:{self.server.server_port}"
-        self.client = HttpMessageTransport(endpoint, allow_insecure_loopback=True)
+        self.client = HttpMessageTransport(
+            endpoint, self.a, clock_ms=self.clock,
+            allow_insecure_loopback=True,
+        )
         self.engine = SyncEngine(self.store_a, self.client)
 
     def tearDown(self):
@@ -52,20 +55,13 @@ class HttpTransportTests(unittest.TestCase):
         self.engine.sync_once()
         self.assertEqual(self.store_a.pending_inbox()[0]["payload"]["kind"], "reply")
 
-    def test_unauthenticated_poll_does_not_leak_outbox(self):
+    def test_authenticated_empty_poll_receives_only_its_messages(self):
         self.store_b.enqueue(self.a.peer, {"kind": "private-to-a"})
-        from urllib.request import Request, urlopen
-        import json
-        request = Request(
-            self.client.endpoint,
-            data=b'{"protocol":1,"envelopes":[],"delivery_receipts":[]}',
-            headers={"Content-Type":"application/json"},
-            method="POST",
-        )
-        with urlopen(request) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        self.assertEqual(payload["inbound_envelopes"], [])
-        self.assertEqual(len(self.store_b.pending_outbox()), 1)
+        self.store_b.enqueue(self.b.peer, {"kind": "private-to-b"})
+        batch = self.client.exchange([], [])
+        self.assertEqual(len(batch.inbound_envelopes), 1)
+        self.assertEqual(batch.inbound_envelopes[0]["recipient_peer_id"], self.a.peer.peer_id)
+        self.assertEqual(len(self.store_b.pending_outbox()), 2)
 
     def test_exact_retry_after_lost_response_is_idempotent(self):
         envelope = self.store_a.enqueue(self.b.peer, {"kind": "retry"})
@@ -76,13 +72,13 @@ class HttpTransportTests(unittest.TestCase):
 
     def test_public_cleartext_http_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "loopback"):
-            HttpMessageTransport("http://192.0.2.10:8787")
+            HttpMessageTransport("http://192.0.2.10:8787", self.a)
 
     def test_invalid_endpoint_and_batch_are_rejected(self):
         with self.assertRaises(ValueError):
-            HttpMessageTransport("file:///tmp/oscar")
+            HttpMessageTransport("file:///tmp/oscar", self.a)
         with self.assertRaises(ValueError):
-            HttpMessageTransport("https://peer.example", max_batch_size=101)
+            HttpMessageTransport("https://peer.example", self.a, max_batch_size=101)
 
 
 if __name__ == "__main__":
