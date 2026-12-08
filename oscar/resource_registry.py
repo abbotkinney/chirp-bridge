@@ -58,6 +58,7 @@ class ResourceGrant:
     price_class: str
     credential_ref: str | None
     issuer_peer_id: str
+    subject_peer_id: str
     issued_at_ms: int
     expires_at_ms: int
     revocation_id: str
@@ -74,6 +75,7 @@ class ResourceGrant:
             "price_class": self.price_class,
             "credential_ref": self.credential_ref,
             "issuer_peer_id": self.issuer_peer_id,
+            "subject_peer_id": self.subject_peer_id,
             "issued_at_ms": self.issued_at_ms,
             "expires_at_ms": self.expires_at_ms,
             "revocation_id": self.revocation_id,
@@ -100,7 +102,8 @@ class ResourceGrant:
             "data_classes": sorted(set(data_classes)),
             "budget_limits": dict(budget_limits), "price_class": price_class,
             "credential_ref": credential_ref,
-            "issuer_peer_id": issuer.peer.peer_id, "issued_at_ms": now,
+            "issuer_peer_id": issuer.peer.peer_id,
+            "subject_peer_id": issuer.peer.peer_id, "issued_at_ms": now,
             "expires_at_ms": now + ttl_ms, "revocation_id": str(uuid.uuid4()),
         }
         signature = issuer.sign(canonical_bytes(unsigned))
@@ -111,13 +114,13 @@ class ResourceGrant:
         required = {
             "resource_id", "kind", "provider_id", "endpoint", "jurisdiction",
             "operations", "data_classes", "budget_limits", "price_class",
-            "credential_ref", "issuer_peer_id", "issued_at_ms",
+            "credential_ref", "issuer_peer_id", "subject_peer_id", "issued_at_ms",
             "expires_at_ms", "revocation_id", "signature_b64",
         }
         if not isinstance(value, dict) or set(value) != required:
             raise CapabilityRejected("grant fields are invalid")
         for field in ("resource_id", "kind", "provider_id", "endpoint",
-                      "jurisdiction", "issuer_peer_id", "revocation_id",
+                      "jurisdiction", "issuer_peer_id", "subject_peer_id", "revocation_id",
                       "signature_b64"):
             _nonempty(value[field], field)
         if value["kind"] not in RESOURCE_KINDS:
@@ -162,6 +165,7 @@ class ResourceGrant:
             price_class=value["price_class"],
             credential_ref=value["credential_ref"],
             issuer_peer_id=value["issuer_peer_id"],
+            subject_peer_id=value["subject_peer_id"],
             issued_at_ms=value["issued_at_ms"],
             expires_at_ms=value["expires_at_ms"],
             revocation_id=value["revocation_id"],
@@ -198,6 +202,12 @@ class ResourceRegistry:
                 revoked_at_ms INTEGER NOT NULL,
                 reason TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS resource_budget_usage (
+                resource_id TEXT NOT NULL,
+                budget_key TEXT NOT NULL,
+                used INTEGER NOT NULL,
+                PRIMARY KEY(resource_id, budget_key)
+            );
             CREATE TABLE IF NOT EXISTS resource_observations (
                 observation_id TEXT PRIMARY KEY,
                 resource_id TEXT NOT NULL,
@@ -221,8 +231,8 @@ class ResourceRegistry:
         now = self.clock_ms()
         if item.issued_at_ms > now or item.expires_at_ms <= now:
             raise CapabilityRejected("grant is not currently valid")
-        if item.issuer_peer_id != self.identity.peer.peer_id and item.issuer_peer_id not in self.trusted:
-            raise CapabilityRejected("grant issuer is not authorized")
+        if item.subject_peer_id != self.identity.peer.peer_id:
+            raise CapabilityRejected("grant is not addressed to this Oscar identity")
         encoded = json.dumps(item.to_dict(), sort_keys=True, separators=(",", ":"))
         try:
             self.db.execute(
@@ -266,32 +276,60 @@ class ResourceRegistry:
         self, resource_id: str, operation: str, destination: str,
         data_class: str, costs: dict[str, int],
     ) -> ResourceGrant:
+        """Validate scope and atomically reserve cumulative budget before use."""
+        if not isinstance(costs, dict) or not costs:
+            raise CapabilityRejected("costs must be a non-empty object")
         grant = self.get_grant(resource_id)
         if grant is None:
             raise CapabilityRejected("resource has no grant")
         now = self.clock_ms()
-        revoked = self.db.execute(
-            "SELECT 1 FROM resource_revocations WHERE revocation_id = ?",
-            (grant.revocation_id,),
-        ).fetchone()
-        if revoked or now < grant.issued_at_ms or now >= grant.expires_at_ms:
-            raise CapabilityRejected("grant is expired, not-yet-valid, or revoked")
-        issuer = self.trusted.get(grant.issuer_peer_id)
-        if issuer is None or not issuer.verify(canonical_bytes(grant.unsigned()), grant.signature_b64):
-            raise CapabilityRejected("stored grant signature is invalid")
-        if operation not in grant.operations:
-            raise CapabilityRejected("operation is outside grant scope")
-        if destination != grant.endpoint:
-            raise CapabilityRejected("destination is outside grant scope")
-        if data_class not in grant.data_classes:
-            raise CapabilityRejected("data class is outside grant scope")
-        if not isinstance(costs, dict):
-            raise CapabilityRejected("costs must be an object")
-        for key, amount in costs.items():
-            _bounded_nonnegative_int(amount, f"cost {key}")
-            if key not in grant.budget_limits or amount > grant.budget_limits[key]:
-                raise CapabilityRejected(f"budget exceeded or ungranted: {key}")
-        return grant
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            revoked = self.db.execute(
+                "SELECT 1 FROM resource_revocations WHERE revocation_id = ?",
+                (grant.revocation_id,),
+            ).fetchone()
+            if revoked or now < grant.issued_at_ms or now >= grant.expires_at_ms:
+                raise CapabilityRejected("grant is expired, not-yet-valid, or revoked")
+            issuer = self.trusted.get(grant.issuer_peer_id)
+            if (issuer is None or grant.subject_peer_id != self.identity.peer.peer_id
+                    or not issuer.verify(canonical_bytes(grant.unsigned()), grant.signature_b64)):
+                raise CapabilityRejected("stored grant signature or subject is invalid")
+            if operation not in grant.operations:
+                raise CapabilityRejected("operation is outside grant scope")
+            if destination != grant.endpoint:
+                raise CapabilityRejected("destination is outside grant scope")
+            if data_class not in grant.data_classes:
+                raise CapabilityRejected("data class is outside grant scope")
+            for key, amount in costs.items():
+                _bounded_nonnegative_int(amount, f"cost {key}")
+                if key not in grant.budget_limits:
+                    raise CapabilityRejected(f"budget not granted: {key}")
+                row = self.db.execute(
+                    "SELECT used FROM resource_budget_usage WHERE resource_id = ? AND budget_key = ?",
+                    (resource_id, key),
+                ).fetchone()
+                used = row["used"] if row else 0
+                if used + amount > grant.budget_limits[key]:
+                    raise CapabilityRejected(f"cumulative budget exhausted: {key}")
+            for key, amount in costs.items():
+                self.db.execute(
+                    "INSERT INTO resource_budget_usage VALUES (?, ?, ?) "
+                    "ON CONFLICT(resource_id, budget_key) DO UPDATE SET used = used + excluded.used",
+                    (resource_id, key, amount),
+                )
+            self.db.execute("COMMIT")
+            return grant
+        except Exception:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def budget_usage(self, resource_id: str) -> dict[str, int]:
+        rows = self.db.execute(
+            "SELECT budget_key, used FROM resource_budget_usage WHERE resource_id = ?",
+            (resource_id,),
+        ).fetchall()
+        return {row["budget_key"]: row["used"] for row in rows}
 
     def record_observation(
         self, resource_id: str, status: str, *,
