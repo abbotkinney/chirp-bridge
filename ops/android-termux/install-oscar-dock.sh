@@ -11,7 +11,7 @@ if ! command -v pkg >/dev/null 2>&1; then
   exit 1
 fi
 pkg update -y
-pkg install -y python git curl
+pkg install -y python git curl termux-api
 if [ ! -d "$ROOT/.git" ]; then
   if ! git clone https://gitlab.com/phonecian-group/chirp-bridge.git "$ROOT"; then
     git clone https://github.com/abbotkinney/chirp-bridge.git "$ROOT"
