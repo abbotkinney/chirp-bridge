@@ -107,7 +107,7 @@ struct RegisterRequest {
 struct RegisterResponse {
     device_id: String,
     device_token: String,
-    warning: &'static str,
+    warning: String,
 }
 
 pub fn router(state: BlobState) -> Router {
@@ -160,7 +160,7 @@ async fn register_device(
     Json(RegisterResponse {
         device_id,
         device_token,
-        warning: "Store this token securely. It is shown only once; revoke the device if lost.",
+        warning: "Store this token securely. It is shown only once; revoke the device if lost.".to_string(),
     }).into_response()
 }
 
