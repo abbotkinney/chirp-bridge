@@ -66,7 +66,7 @@ not backing up to reduce accidental loss or corruption.
 | Every 5 minutes | Check health; restart if unhealthy | Local supervisor |
 | Once per UTC day | Attempt verified SQLite backup | Supervisor + backup script |
 | Weekly | Inspect backup, verify SSD mount, test copy | Operator |
-| Monthly | Export a Git bundle to the SSD and test a restore in a spare folder | Operator |
+| Monthly | Create a verified Git bundle automatically; test a restore in a spare folder | Supervisor + operator |
 
 ## Limitations — no pretend autonomy
 
