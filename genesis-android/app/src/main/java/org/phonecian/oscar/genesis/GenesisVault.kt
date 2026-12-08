@@ -132,6 +132,114 @@ class GenesisVault(context: Context) {
         return Birth(peerId, createdAt, genesis, true)
     }
 
+    /**
+     * Create a portable, passphrase-encrypted recovery package.
+     * The package contains the Ed25519 seed and signed Genesis record only;
+     * it never contains the Android Keystore wrapping key.
+     */
+    @Synchronized
+    fun exportRecovery(passphrase: CharArray): ByteArray {
+        require(passphrase.concatToString().length >= 12) { "Use a recovery passphrase of at least 12 characters." }
+        val peerId = requireNotNull(prefs.getString(KEY_PEER_ID, null)) {
+            "Wake Oscar before creating a recovery file."
+        }
+        loadAndVerify(peerId)
+        val seed = decrypt(
+            decode(requireNotNull(prefs.getString(KEY_IV, null))),
+            decode(requireNotNull(prefs.getString(KEY_CIPHER, null)))
+        )
+        val payload = JSONObject()
+            .put("schema", RECOVERY_SCHEMA)
+            .put("private_seed", b64(seed))
+            .put("genesis_json", requireNotNull(prefs.getString(KEY_GENESIS, null)))
+            .toString()
+            .toByteArray(StandardCharsets.UTF_8)
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val key = recoveryKey(passphrase, salt)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), GCMParameterSpec(128, ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }))
+        cipher.updateAAD(RECOVERY_MAGIC)
+        val encrypted = cipher.doFinal(payload)
+        return RECOVERY_MAGIC + salt + cipher.iv + encrypted
+    }
+
+    /**
+     * Restore only into an empty vault. All cryptographic and record checks
+     * complete before any persistent state is written.
+     */
+    @Synchronized
+    fun restoreRecovery(packageBytes: ByteArray, passphrase: CharArray): Birth {
+        require(prefs.getString(KEY_PEER_ID, null) == null) {
+            "This device already has an Oscar identity. Refusing to overwrite it."
+        }
+        require(passphrase.concatToString().length >= 12) { "Recovery passphrase is too short." }
+        require(packageBytes.size in RECOVERY_MIN_BYTES..RECOVERY_MAX_BYTES) { "Recovery file size is invalid." }
+        require(packageBytes.copyOfRange(0, RECOVERY_MAGIC.size).contentEquals(RECOVERY_MAGIC)) {
+            "This is not a Phonecian Oscar recovery file."
+        }
+        val saltStart = RECOVERY_MAGIC.size
+        val salt = packageBytes.copyOfRange(saltStart, saltStart + 16)
+        val iv = packageBytes.copyOfRange(saltStart + 16, saltStart + 28)
+        val ciphertext = packageBytes.copyOfRange(saltStart + 28, packageBytes.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(recoveryKey(passphrase, salt), "AES"), GCMParameterSpec(128, iv))
+        cipher.updateAAD(RECOVERY_MAGIC)
+        val payload = JSONObject(String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8))
+        require(payload.getInt("schema") == RECOVERY_SCHEMA) { "Unsupported recovery file version." }
+        val seed = decode(payload.getString("private_seed"))
+        require(seed.size == RAW_KEY_BYTES) { "Recovery identity seed has an invalid length." }
+        val genesis = payload.getString("genesis_json")
+        val record = JSONObject(genesis)
+        val peerId = record.getString("peer_id")
+        val publicText = record.getString("public_key")
+        val createdAt = record.getString("created_at")
+        val signature = decode(record.getString("signature"))
+        val publicRaw = decode(publicText)
+        require(record.getInt("schema") == 1 && record.getString("event") == "genesis" &&
+            record.getString("algorithm") == "Ed25519" && record.isNull("parent")) {
+            "Recovery Genesis record has unsupported fields."
+        }
+        require(publicRaw.size == RAW_KEY_BYTES && sha256Hex(publicRaw) == peerId) {
+            "Recovery identity fingerprint is invalid."
+        }
+        val privateKey = KeyFactory.getInstance("Ed25519")
+            .generatePrivate(PKCS8EncodedKeySpec(PKCS8_PREFIX + seed))
+        val publicKey = KeyFactory.getInstance("Ed25519")
+            .generatePublic(X509EncodedKeySpec(X509_PREFIX + publicRaw))
+        val canonical = canonicalBirth(peerId, publicText, createdAt)
+        val privateCheck = Signature.getInstance("Ed25519").run {
+            initSign(privateKey); update(canonical.toByteArray(StandardCharsets.UTF_8)); sign()
+        }
+        require(MessageDigest.isEqual(privateCheck, signature)) { "Recovery private key does not match the Genesis record." }
+        val valid = Signature.getInstance("Ed25519").run {
+            initVerify(publicKey); update(canonical.toByteArray(StandardCharsets.UTF_8)); verify(signature)
+        }
+        require(valid) { "Recovery Genesis signature is invalid." }
+
+        val encrypted = encrypt(seed)
+        val saved = prefs.edit()
+            .putString(KEY_PEER_ID, peerId)
+            .putString(KEY_PUBLIC, publicText)
+            .putString(KEY_CREATED, createdAt)
+            .putString(KEY_IV, b64(encrypted.first))
+            .putString(KEY_CIPHER, b64(encrypted.second))
+            .putString(KEY_GENESIS, genesis)
+            .putString(KEY_SIGNATURE, b64(signature))
+            .commit()
+        check(saved) { "Could not persist restored identity." }
+        return loadAndVerify(peerId)
+    }
+
+    private fun recoveryKey(passphrase: CharArray, salt: ByteArray): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(passphrase, salt, RECOVERY_KDF_ITERATIONS, 256)
+        return try {
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
     private fun encrypt(plain: ByteArray): Pair<ByteArray, ByteArray> {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateAesKey())
@@ -175,6 +283,11 @@ class GenesisVault(context: Context) {
 
     companion object {
         private const val RAW_KEY_BYTES = 32
+        private val RECOVERY_MAGIC = "OSCAREX1".toByteArray(StandardCharsets.US_ASCII)
+        private const val RECOVERY_SCHEMA = 1
+        private const val RECOVERY_KDF_ITERATIONS = 600_000
+        private const val RECOVERY_MIN_BYTES = 8 + 16 + 12 + 16
+        private const val RECOVERY_MAX_BYTES = 16_384
         private val PKCS8_PREFIX = byteArrayOf(
             0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
             0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20
