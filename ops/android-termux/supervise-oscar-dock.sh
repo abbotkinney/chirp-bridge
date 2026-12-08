@@ -12,12 +12,15 @@ set +a
 export OSCAR_DOCK_HOST=127.0.0.1
 export PORT=8787
 cd "$ROOT"
-last_backup_day=""\nlast_bundle_month=""
+last_backup_day=""
+last_bundle_month=""
 while true; do
   if ! curl --silent --fail --max-time 3 http://127.0.0.1:8787/health >/dev/null 2>&1; then
     echo "$(date -Is) dock unhealthy; restarting" >> "$STATE/supervisor.log"
     pkill -f '[o]scar.dock_runtime' >/dev/null 2>&1 || true
-    if [ -f "$STATE/runtime.log" ] && [ "$(wc -c < "$STATE/runtime.log")" -gt 5242880 ]; then mv "$STATE/runtime.log" "$STATE/runtime.log.1"; fi
+    if [ -f "$STATE/runtime.log" ] && [ "$(wc -c < "$STATE/runtime.log")" -gt 5242880 ]; then
+      mv "$STATE/runtime.log" "$STATE/runtime.log.1"
+    fi
     nohup python -m oscar.dock_runtime --host 127.0.0.1 --port 8787 >> "$STATE/runtime.log" 2>&1 </dev/null &
     sleep 3
   fi
@@ -29,5 +32,13 @@ while true; do
       echo "$(date -Is) backup unavailable; check external SSD mount/config" >> "$STATE/supervisor.log"
     fi
   fi
-  month="$(date -u +%Y-%m)"\n  if [ "$month" != "$last_bundle_month" ]; then\n    if bash "$ROOT/scripts/oscar-forge-bundle.sh" >> "$STATE/bundle.log" 2>&1; then\n      last_bundle_month="$month"\n    else\n      echo "$(date -Is) source bundle unavailable; check external SSD mount/config" >> "$STATE/supervisor.log"\n    fi\n  fi\n  sleep 300
+  month="$(date -u +%Y-%m)"
+  if [ "$month" != "$last_bundle_month" ]; then
+    if bash "$ROOT/scripts/oscar-forge-bundle.sh" >> "$STATE/bundle.log" 2>&1; then
+      last_bundle_month="$month"
+    else
+      echo "$(date -Is) source bundle unavailable; check external SSD mount/config" >> "$STATE/supervisor.log"
+    fi
+  fi
+  sleep 300
 done
