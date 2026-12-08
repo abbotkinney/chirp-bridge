@@ -10,6 +10,8 @@ from __future__ import annotations
 import ipaddress
 import json
 import ssl
+import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -17,7 +19,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable
 
 from message_bus import MessageRejected, MessageStore
-from prudence import canonical_bytes
+from prudence import LocalIdentity, canonical_bytes
 
 PROTOCOL_PATH = "/v1/exchange"
 MAX_BATCH_SIZE = 100
@@ -41,8 +43,10 @@ class HttpMessageTransport:
     def __init__(
         self,
         endpoint: str,
+        identity: LocalIdentity,
         *,
         timeout_seconds: float = 10.0,
+        clock_ms: Callable[[], int] | None = None,
         ssl_context: ssl.SSLContext | None = None,
         allow_insecure_loopback: bool = False,
         max_batch_size: int = MAX_BATCH_SIZE,
@@ -60,6 +64,10 @@ class HttpMessageTransport:
             raise ValueError("timeout_seconds must be positive")
         if type(max_batch_size) is not int or not 1 <= max_batch_size <= MAX_BATCH_SIZE:
             raise ValueError("max_batch_size must be between 1 and 100")
+        if not isinstance(identity, LocalIdentity):
+            raise ValueError("a local signing identity is required for peer authentication")
+        self.identity = identity
+        self.clock_ms = clock_ms or (lambda: time.time_ns() // 1_000_000)
         self.endpoint = endpoint.rstrip("/") + (
             "" if parsed.path.rstrip("/").endswith(PROTOCOL_PATH) else PROTOCOL_PATH
         )
@@ -71,8 +79,18 @@ class HttpMessageTransport:
     def exchange(self, outbound_envelopes, delivery_receipts):
         if len(outbound_envelopes) > self.max_batch_size or len(delivery_receipts) > self.max_batch_size:
             raise MessageRejected("outbound exchange batch exceeds configured limit")
+        auth_unsigned = {
+            "peer_id": self.identity.peer.peer_id,
+            "timestamp_ms": self.clock_ms(),
+            "nonce": str(uuid.uuid4()),
+        }
+        auth = {
+            **auth_unsigned,
+            "signature_b64": self.identity.sign(canonical_bytes(auth_unsigned)),
+        }
         body = canonical_bytes({
             "protocol": 1,
+            "auth": auth,
             "envelopes": outbound_envelopes,
             "delivery_receipts": delivery_receipts,
         })
@@ -170,9 +188,33 @@ def make_peer_handler(store: MessageStore, *, max_batch_size: int = MAX_BATCH_SI
                 return
             try:
                 request = json.loads(self.rfile.read(length).decode("utf-8"))
-                required = {"protocol", "envelopes", "delivery_receipts"}
+                required = {"protocol", "auth", "envelopes", "delivery_receipts"}
                 if not isinstance(request, dict) or set(request) != required or request["protocol"] != 1:
                     raise MessageRejected("request schema or protocol is invalid")
+                auth = request["auth"]
+                auth_fields = {"peer_id", "timestamp_ms", "nonce", "signature_b64"}
+                if not isinstance(auth, dict) or set(auth) != auth_fields:
+                    raise MessageRejected("peer authentication fields are invalid")
+                peer_id = auth["peer_id"]
+                timestamp_ms = auth["timestamp_ms"]
+                nonce = auth["nonce"]
+                signature = auth["signature_b64"]
+                if (not isinstance(peer_id, str) or type(timestamp_ms) is not int
+                        or not isinstance(nonce, str) or not 1 <= len(nonce) <= 100
+                        or not isinstance(signature, str)):
+                    raise MessageRejected("peer authentication values are invalid")
+                trusted_peer = store.trusted.get(peer_id)
+                if trusted_peer is None:
+                    raise MessageRejected("peer is not trusted")
+                if abs(store.clock_ms() - timestamp_ms) > store.max_clock_skew_ms:
+                    raise MessageRejected("peer authentication timestamp is outside the allowed window")
+                auth_unsigned = {
+                    "peer_id": peer_id,
+                    "timestamp_ms": timestamp_ms,
+                    "nonce": nonce,
+                }
+                if not trusted_peer.verify(canonical_bytes(auth_unsigned), signature):
+                    raise MessageRejected("peer authentication signature is invalid")
                 envelopes = request["envelopes"]
                 receipts = request["delivery_receipts"]
                 if not isinstance(envelopes, list) or not isinstance(receipts, list):
@@ -180,18 +222,9 @@ def make_peer_handler(store: MessageStore, *, max_batch_size: int = MAX_BATCH_SI
                 if len(envelopes) > max_batch_size or len(receipts) > max_batch_size:
                     raise MessageRejected("exchange batch exceeds configured limit")
 
-                # Bind every response to one explicitly trusted caller. A
-                # peer cannot poll or enumerate another peer's outbox.
-                caller_ids = {
-                    item.get("sender_peer_id")
-                    for item in [*envelopes, *receipts]
-                    if isinstance(item, dict) and isinstance(item.get("sender_peer_id"), str)
-                }
-                if len(caller_ids) > 1:
-                    raise MessageRejected("one exchange may represent only one peer")
-                caller_peer_id = next(iter(caller_ids), None)
-                if caller_peer_id is not None and caller_peer_id not in store.trusted:
-                    raise MessageRejected("caller is not a configured trusted peer")
+                # The signed request authenticates even an empty poll, so peers
+                # can receive queued traffic when they have nothing to send.
+                caller_peer_id = peer_id
 
                 accepted_receipt_ids = []
                 for receipt in receipts:
