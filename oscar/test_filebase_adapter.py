@@ -52,7 +52,7 @@ class FilebaseAdapterTests(unittest.TestCase):
         self.registry.add_grant(self.grant)
         self.opener = FakeOpener(json.dumps({
             "requestid": "request-123", "status": "queued",
-            "pin": {"cid": "bafy-filebase-test", "name": "oscar"},
+            "pin": {"cid": "bafyfilebasetest", "name": "oscar"},
         }).encode())
         self.adapter = FilebaseAdapter(
             self.grant.resource_id, self.registry, lambda: "test-token-not-real",
@@ -64,16 +64,16 @@ class FilebaseAdapterTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_pin_existing_cid_uses_standard_json_api_and_returns_request_id(self):
-        receipt = self.adapter.pin_cid("bafy-filebase-test", name="oscar")
+        receipt = self.adapter.pin_cid("bafyfilebasetest", name="oscar")
         self.assertEqual(receipt.request_id, "request-123")
-        self.assertEqual(receipt.cid, "bafy-filebase-test")
+        self.assertEqual(receipt.cid, "bafyfilebasetest")
         request = self.opener.requests[0][0]
         self.assertEqual(request.full_url, FILEBASE_ENDPOINT)
         self.assertEqual(request.get_method(), "POST")
         headers = {key.lower(): value for key, value in request.header_items()}
         self.assertEqual(headers["authorization"], "Bearer test-token-not-real")
         self.assertEqual(json.loads(request.data), {
-            "cid": "bafy-filebase-test", "name": "oscar",
+            "cid": "bafyfilebasetest", "name": "oscar",
         })
 
     def test_unpin_uses_request_id_and_delete(self):
@@ -88,7 +88,7 @@ class FilebaseAdapterTests(unittest.TestCase):
             opener=self.opener,
         )
         with self.assertRaises(FilebaseRejected):
-            adapter.pin_cid("bafy-test")
+            adapter.pin_cid("bafytest")
         self.assertEqual(self.opener.requests, [])
 
     def test_missing_grant_fails_before_credential_lookup_or_network(self):
@@ -98,7 +98,7 @@ class FilebaseAdapterTests(unittest.TestCase):
             opener=self.opener,
         )
         with self.assertRaises(CapabilityRejected):
-            adapter.pin_cid("bafy-test")
+            adapter.pin_cid("bafytest")
         self.assertEqual(called, [])
         self.assertEqual(self.opener.requests, [])
 
@@ -122,7 +122,7 @@ class FilebaseAdapterTests(unittest.TestCase):
             lambda: called.append(True) or "token", opener=self.opener,
         )
         with self.assertRaises(CapabilityRejected):
-            adapter.pin_cid("bafy-test")
+            adapter.pin_cid("bafytest")
         self.assertEqual(called, [])
         self.assertEqual(self.opener.requests, [])
 
@@ -130,7 +130,7 @@ class FilebaseAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.adapter.pin_cid("../bad")
         with self.assertRaises(ValueError):
-            self.adapter.pin_cid("bafy-test", name='bad"name')
+            self.adapter.pin_cid("bafytest", name='bad"name')
 
     def test_invalid_provider_response_rejected(self):
         bad = FakeOpener(b'{"requestid":"x","status":"pinned","pin":{"cid":"other"}}')
@@ -138,7 +138,7 @@ class FilebaseAdapterTests(unittest.TestCase):
             self.grant.resource_id, self.registry, lambda: "token", opener=bad,
         )
         with self.assertRaises(FilebaseRejected):
-            adapter.pin_cid("bafy-filebase-test")
+            adapter.pin_cid("bafyfilebasetest")
 
 
 if __name__ == "__main__":
