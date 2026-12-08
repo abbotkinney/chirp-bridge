@@ -77,7 +77,7 @@ class PinataAdapter:
         token = self.credential_resolver()
         if not isinstance(token, str) or not token.strip():
             raise PinataRejected("Pinata credential is unavailable")
-        if "\\r" in token or "\\n" in token:
+        if "\r" in token or "\n" in token:
             raise PinataRejected("Pinata credential has invalid characters")
         return token.strip()
 
@@ -114,11 +114,11 @@ class PinataAdapter:
         self._authorize("publish", {"bytes": len(data), "requests": 1})
         boundary = "----oscar-pinata-" + secrets.token_hex(16)
         prefix = (
-            f"--{boundary}\\r\\n"
-            f'Content-Disposition: form-data; name="file"; filename="{filename}"\\r\\n'
-            "Content-Type: application/octet-stream\\r\\n\\r\\n"
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
         ).encode("utf-8")
-        suffix = f"\\r\\n--{boundary}--\\r\\n".encode("ascii")
+        suffix = f"\r\n--{boundary}--\r\n".encode("ascii")
         body = prefix + data + suffix
         raw = self._request(
             "/pinning/pinFileToIPFS", method="POST", body=body,
