@@ -93,6 +93,17 @@ class MessageStoreTests(unittest.TestCase):
         self.assertFalse(self.receiver.acknowledge_inbox(env.message_id))
         self.assertEqual(self.receiver.pending_inbox(), [])
 
+    def test_expired_unacked_messages_release_queue_capacity(self):
+        limited = MessageStore(
+            Path(self.tmp.name) / "expiry.sqlite3", self.a, [self.b.peer],
+            clock_ms=self.clock, max_queue_messages=1,
+        )
+        limited.enqueue(self.b.peer, {"kind": "short"}, ttl_ms=1000)
+        self.now += 1000
+        replacement = limited.enqueue(self.b.peer, {"kind": "replacement"})
+        self.assertEqual(len(limited.pending_outbox()), 1)
+        self.assertEqual(limited.pending_outbox()[0]["message_id"], replacement.message_id)
+
     def test_recipient_and_ttl_policy_rejected(self):
         with self.assertRaisesRegex(MessageRejected, "recipient"):
             self.sender.enqueue(self.c.peer, {"kind": "no"})
