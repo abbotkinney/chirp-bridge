@@ -106,7 +106,7 @@ def make_handler(token: str):
             if path == "/health":
                 self._send(200, json.dumps({
                     "ok": True, "service": "oscar-dock", "version": VERSION,
-                    "database_configured": bool(os.environ.get("OSCAR_DB") or DB),
+                    "database_configured": DB.exists(),
                 }).encode())
                 return
             if path == "/api/telemetry":
