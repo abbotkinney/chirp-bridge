@@ -124,11 +124,11 @@ class LocalIpfsAdapter:
         self._authorize("publish", {"bytes": len(data), "requests": 1})
         boundary = "----oscar-" + secrets.token_hex(16)
         prefix = (
-            f"--{boundary}\\r\\n"
-            f'Content-Disposition: form-data; name="file"; filename="{filename}"\\r\\n'
-            "Content-Type: application/octet-stream\\r\\n\\r\\n"
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
         ).encode("utf-8")
-        suffix = f"\\r\\n--{boundary}--\\r\\n".encode("ascii")
+        suffix = f"\r\n--{boundary}--\r\n".encode("ascii")
         body = prefix + data + suffix
         query = urllib.parse.urlencode({"pin": "false", "cid-version": "1"})
         raw = self._request(
