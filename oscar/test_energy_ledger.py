@@ -102,7 +102,7 @@ class EnergyLedgerTests(unittest.TestCase):
                 self.ledger.record(**args)
 
     def test_one_gigawatt_average_is_converted_to_daily_energy(self):
-        self.assertEqual(ONE_GIGAWATT_AVERAGE_TARGET(), 86_400_000_000_000)
+        self.assertEqual(ONE_GW_AVERAGE_JOULES_PER_DAY, 86_400_000_000_000)
 
 
 def ONE_GIGAWATT_AVERAGE_TARGET():
