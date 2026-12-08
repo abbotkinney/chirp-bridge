@@ -18,7 +18,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Local, fail-closed Genesis identity vault. No network or account access. */
+/**
+ * Local, fail-closed Genesis identity vault.
+ *
+ * Key encoding and canonical JSON deliberately match oscar/prudence.py:
+ * raw 32-byte Ed25519 public keys, SHA-256(raw public key) peer IDs,
+ * raw 32-byte private seeds, standard Base64, sorted compact JSON.
+ */
 class GenesisVault(context: Context) {
     private val prefs = context.getSharedPreferences("oscar_genesis_v1", Context.MODE_PRIVATE)
     private val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -36,9 +42,14 @@ class GenesisVault(context: Context) {
         }
 
         val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
-        val publicBytes = pair.public.encoded
-        val publicText = b64(publicBytes)
-        val peerId = sha256Hex(publicBytes)
+        val publicRaw = pair.public.encoded.takeLast(RAW_KEY_BYTES).toByteArray()
+        val privateRaw = pair.private.encoded.takeLast(RAW_KEY_BYTES).toByteArray()
+        check(publicRaw.size == RAW_KEY_BYTES && privateRaw.size == RAW_KEY_BYTES) {
+            "Unexpected Ed25519 key encoding; refusing to create an incompatible identity."
+        }
+
+        val publicText = b64(publicRaw)
+        val peerId = sha256Hex(publicRaw)
         val createdAt = Instant.now().toString()
         val canonical = canonicalBirth(peerId, publicText, createdAt)
         val signature = Signature.getInstance("Ed25519").run {
@@ -46,10 +57,11 @@ class GenesisVault(context: Context) {
             update(canonical.toByteArray(StandardCharsets.UTF_8))
             sign()
         }
-        val encrypted = encrypt(pair.private.encoded)
+        val encrypted = encrypt(privateRaw)
         val genesis = JSONObject()
             .put("schema", 1)
             .put("event", "genesis")
+            .put("algorithm", "Ed25519")
             .put("peer_id", peerId)
             .put("public_key", publicText)
             .put("created_at", createdAt)
@@ -75,16 +87,21 @@ class GenesisVault(context: Context) {
         val createdAt = requireNotNull(prefs.getString(KEY_CREATED, null))
         val genesis = requireNotNull(prefs.getString(KEY_GENESIS, null))
         val savedSignature = decode(requireNotNull(prefs.getString(KEY_SIGNATURE, null)))
-        val privateBytes = decrypt(
+        val privateRaw = decrypt(
             decode(requireNotNull(prefs.getString(KEY_IV, null))),
             decode(requireNotNull(prefs.getString(KEY_CIPHER, null)))
         )
-        val publicBytes = decode(publicText)
-        check(sha256Hex(publicBytes) == peerId) { "Identity fingerprint mismatch." }
+        val publicRaw = decode(publicText)
+        check(publicRaw.size == RAW_KEY_BYTES && privateRaw.size == RAW_KEY_BYTES) {
+            "Stored Ed25519 key length is invalid."
+        }
+        check(sha256Hex(publicRaw) == peerId) { "Identity fingerprint mismatch." }
 
         val canonical = canonicalBirth(peerId, publicText, createdAt)
-        val privateKey = KeyFactory.getInstance("Ed25519").generatePrivate(PKCS8EncodedKeySpec(privateBytes))
-        val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(publicBytes))
+        val privateKey = KeyFactory.getInstance("Ed25519")
+            .generatePrivate(PKCS8EncodedKeySpec(PKCS8_PREFIX + privateRaw))
+        val publicKey = KeyFactory.getInstance("Ed25519")
+            .generatePublic(X509EncodedKeySpec(X509_PREFIX + publicRaw))
 
         val privateCheck = Signature.getInstance("Ed25519").run {
             initSign(privateKey)
@@ -103,7 +120,9 @@ class GenesisVault(context: Context) {
 
         val record = JSONObject(genesis)
         check(
+            record.getInt("schema") == 1 &&
             record.getString("event") == "genesis" &&
+            record.getString("algorithm") == "Ed25519" &&
             record.getString("peer_id") == peerId &&
             record.getString("public_key") == publicText &&
             record.getString("created_at") == createdAt &&
@@ -144,8 +163,9 @@ class GenesisVault(context: Context) {
         return generator.generateKey()
     }
 
+    // Match Python json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=False).
     private fun canonicalBirth(peerId: String, publicKey: String, createdAt: String): String =
-        """{"schema":1,"event":"genesis","peer_id":"$peerId","public_key":"$publicKey","created_at":"$createdAt","parent":null}"""
+        """{"created_at":"$createdAt","event":"genesis","parent":null,"peer_id":"$peerId","public_key":"$publicKey","schema":1}"""
 
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -154,6 +174,15 @@ class GenesisVault(context: Context) {
     private fun decode(value: String): ByteArray = Base64.decode(value, Base64.NO_WRAP)
 
     companion object {
+        private const val RAW_KEY_BYTES = 32
+        private val PKCS8_PREFIX = byteArrayOf(
+            0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
+            0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20
+        )
+        private val X509_PREFIX = byteArrayOf(
+            0x30, 0x2a, 0x30, 0x05, 0x06, 0x03,
+            0x2b, 0x65, 0x70, 0x03, 0x21, 0x00
+        )
         private const val ANDROID_KEY_ALIAS = "phonecian.oscar.genesis.aes.v1"
         private const val KEY_PEER_ID = "peer_id"
         private const val KEY_PUBLIC = "public_key"
