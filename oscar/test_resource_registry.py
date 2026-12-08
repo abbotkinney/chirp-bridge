@@ -86,9 +86,26 @@ class ResourceRegistryTests(unittest.TestCase):
             self.registry.authorize(self.grant.resource_id, "pin",
                 self.grant.endpoint, "public-content", {"bytes": 1})
 
+    def test_operator_can_issue_grant_bound_to_oscar_identity(self):
+        grant = ResourceGrant.issue(
+            self.other, kind="pinning", provider_id="operator-approved",
+            endpoint="https://storage.example.test", jurisdiction="operator-approved",
+            operations=["publish"], data_classes=["public-content"],
+            budget_limits={"bytes": 100, "requests": 2}, now_ms=self.now,
+            subject_peer_id=self.owner.peer.peer_id,
+        )
+        self.registry.add_grant(grant)
+        authorized = self.registry.authorize(
+            grant.resource_id, "publish", grant.endpoint, "public-content",
+            {"bytes": 50, "requests": 1},
+        )
+        self.assertEqual(authorized.issuer_peer_id, self.other.peer.peer_id)
+        self.assertEqual(authorized.subject_peer_id, self.owner.peer.peer_id)
+
     def test_untrusted_and_tampered_grants_rejected(self):
+        outsider = LocalIdentity.generate()
         forged = ResourceGrant.issue(
-            self.other, kind="pinning", provider_id="unknown",
+            outsider, kind="pinning", provider_id="unknown",
             endpoint="https://ipfs.example.test", jurisdiction="unknown",
             operations=["pin"], data_classes=["public-content"],
             budget_limits={"bytes": 1}, now_ms=self.now,
