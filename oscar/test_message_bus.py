@@ -51,6 +51,24 @@ class MessageStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(MessageRejected, "digest"):
             self.receiver.receive(altered)
 
+    def test_invalid_signature_rejected(self):
+        env = self.sender.enqueue(self.b.peer, {"kind": "notice"})
+        altered = env.to_dict()
+        altered["signature_b64"] = "AAAA"
+        with self.assertRaisesRegex(MessageRejected, "signature"):
+            self.receiver.receive(altered)
+
+    def test_inbox_capacity_is_bounded(self):
+        limited = MessageStore(
+            Path(self.tmp.name) / "inbox-limited.sqlite3", self.b, [self.a.peer],
+            clock_ms=self.clock, max_queue_messages=1,
+        )
+        first = self.sender.enqueue(self.b.peer, {"kind": "first"})
+        second = self.sender.enqueue(self.b.peer, {"kind": "second"})
+        limited.receive(first)
+        with self.assertRaisesRegex(MessageRejected, "capacity"):
+            limited.receive(second)
+
     def test_unknown_sender_rejected(self):
         env = self.sender.enqueue(self.b.peer, {"kind": "notice"})
         untrusted_receiver = MessageStore(
