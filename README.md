@@ -16,7 +16,7 @@ See [the V1 foundation specification](docs/V1_THREE_TIER_FOUNDATION.md).
 
 The root `index.html`, `manifest.json` and `sw.js` form the installable offline-capable client. The free Render static site publishes these files from `main`: https://chirp-bridge-v1.onrender.com.
 
-**Important:** The static site serves files only. It does not host the Axum API, SQLite database or blob files. The browser's enrollment and blob API calls require the UI to be served from the same origin as the Axum daemon. The Pages preview therefore does not provide cloud enrollment or blob storage.
+**Important:** The static site serves files only. It does not host the Axum API, SQLite database or blob files. The browser's enrollment and blob API calls require the UI to be served from the same origin as the Axum daemon. The static preview therefore does not provide cloud enrollment or blob storage.
 
 ## Local daemon
 
