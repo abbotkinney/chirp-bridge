@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: chirp-bridge-api
+    runtime: rust
+    plan: starter
+    region: ohio
+    branch: main
+    buildCommand: cargo build --release -p cb-daemon
+    startCommand: ./target/release/cb-daemon
+    healthCheckPath: /health
+    disk:
+      name: chirp-bridge-blobs
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: CHIRP_BLOB_TOKEN
+        generateValue: true
+      - key: CHIRP_BLOB_DIR
+        value: /var/data/blobs
