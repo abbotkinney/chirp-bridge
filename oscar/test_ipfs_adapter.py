@@ -27,7 +27,7 @@ class KuboHandler(BaseHTTPRequestHandler):
             start = body.find(marker)
             end = body.rfind(b"\\r\\n--")
             type(self).stored = body[start + len(marker):end]
-            raw = (json.dumps({"Name": "object", "Hash": "bafy-test-cid", "Size": str(len(type(self).stored))}) + "\\n").encode()
+            raw = (json.dumps({"Name": "object", "Hash": "bafy-test-cid", "Size": str(len(type(self).stored))}) + "\n").encode()
         elif parsed.path == "/api/v0/cat":
             raw = type(self).stored
         elif parsed.path in ("/api/v0/pin/add", "/api/v0/pin/rm"):
