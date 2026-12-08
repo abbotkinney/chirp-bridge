@@ -103,7 +103,7 @@ struct RegisterRequest {
     device_name: String,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct RegisterResponse {
     device_id: String,
     device_token: String,
