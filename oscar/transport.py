@@ -61,6 +61,13 @@ class SyncEngine:
         batch = self.transport.exchange(outbound, receipts)
         if not isinstance(batch, ExchangeBatch):
             raise MessageRejected("transport returned an invalid exchange batch")
+        for name, values in (
+            ("inbound envelopes", batch.inbound_envelopes),
+            ("delivery receipts", batch.delivery_receipts),
+            ("receipt acknowledgements", batch.accepted_receipt_ids),
+        ):
+            if not isinstance(values, list) or len(values) > batch_size:
+                raise MessageRejected(f"transport returned invalid or oversized {name}")
 
         verified = 0
         for receipt in batch.delivery_receipts:
