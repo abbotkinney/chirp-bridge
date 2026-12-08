@@ -60,7 +60,7 @@ class LocalIpfsAdapterTests(unittest.TestCase):
             endpoint=self.endpoint, jurisdiction="local",
             operations=["publish", "read", "pin", "unpin"],
             data_classes=["public-content"],
-            budget_limits={"bytes": 1024, "requests": 20},
+            budget_limits={"bytes": 4096, "requests": 20},
             price_class="operator_owned", now_ms=self.now,
         )
         self.registry.add_grant(self.grant)
