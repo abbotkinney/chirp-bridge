@@ -92,6 +92,7 @@ class ResourceGrant:
         price_class: str = "unknown", credential_ref: str | None = None,
         ttl_ms: int = 86_400_000, now_ms: int | None = None,
         resource_id: str | None = None,
+        subject_peer_id: str | None = None,
     ) -> "ResourceGrant":
         now = now_ms if now_ms is not None else time.time_ns() // 1_000_000
         unsigned = {
@@ -103,7 +104,8 @@ class ResourceGrant:
             "budget_limits": dict(budget_limits), "price_class": price_class,
             "credential_ref": credential_ref,
             "issuer_peer_id": issuer.peer.peer_id,
-            "subject_peer_id": issuer.peer.peer_id, "issued_at_ms": now,
+            "subject_peer_id": subject_peer_id or issuer.peer.peer_id,
+            "issued_at_ms": now,
             "expires_at_ms": now + ttl_ms, "revocation_id": str(uuid.uuid4()),
         }
         signature = issuer.sign(canonical_bytes(unsigned))
