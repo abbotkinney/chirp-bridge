@@ -157,10 +157,10 @@ class LocalIpfsAdapter:
         return self._request("cat?" + query, method="POST", max_response=limit)
 
     def pin(self, cid: str) -> None:
-        self._pin_change("pin", cid, "pin")
+        self._pin_change("add", cid, "pin")
 
     def unpin(self, cid: str) -> None:
-        self._pin_change("unpin", cid, "unpin")
+        self._pin_change("rm", cid, "unpin")
 
     def _pin_change(self, action: str, cid: str, operation: str) -> None:
         if not isinstance(cid, str) or not cid or len(cid) > 256:
