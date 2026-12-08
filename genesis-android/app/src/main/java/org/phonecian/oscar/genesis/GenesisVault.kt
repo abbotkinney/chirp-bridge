@@ -27,7 +27,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class GenesisVault(context: Context) {
     private val prefs = context.getSharedPreferences("oscar_genesis_v1", Context.MODE_PRIVATE)
-    private val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private fun loadKeyStore() = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     data class Birth(val peerId: String, val createdAt: String, val genesisJson: String, val alreadyExisted: Boolean)
 
@@ -139,7 +139,7 @@ class GenesisVault(context: Context) {
     }
 
     private fun decrypt(iv: ByteArray, ciphertext: ByteArray): ByteArray {
-        val key = requireNotNull(keyStore.getKey(ANDROID_KEY_ALIAS, null) as? SecretKey) {
+        val key = requireNotNull(loadKeyStore().getKey(ANDROID_KEY_ALIAS, null) as? SecretKey) {
             "Android Keystore key is missing; recovery is required."
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -148,7 +148,7 @@ class GenesisVault(context: Context) {
     }
 
     private fun getOrCreateAesKey(): SecretKey {
-        (keyStore.getKey(ANDROID_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (loadKeyStore().getKey(ANDROID_KEY_ALIAS, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
             KeyGenParameterSpec.Builder(
