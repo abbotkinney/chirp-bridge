@@ -234,7 +234,7 @@ class GenesisVault(context: Context) {
         }
         require(valid) { "Recovery Genesis signature is invalid." }
 
-        val encrypted = encrypt(seed)
+        val encrypted = try { encrypt(seed) } finally { seed.fill(0) }
         val saved = prefs.edit()
             .putString(KEY_PEER_ID, peerId)
             .putString(KEY_PUBLIC, publicText)
