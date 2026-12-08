@@ -42,7 +42,7 @@ This is a local cryptographic birth record, **not** a blockchain transaction or 
 - Automatic background operation or remote access.
 - Automatic background recovery or cloud backup. The recovery file and passphrase must be stored separately by the user.
 
-The encrypted recovery/export and restore flow is implemented in this branch but still requires CI and device validation before it should be relied on. Never copy private keys or credentials into chat, logs, QR codes, or public pointers.
+The encrypted recovery/export and restore flow is implemented in this branch. The Android CI build validates compilation; real-device export/restore validation is still required before relying on it. Temporary seed, derived-key, and plaintext payload byte buffers are cleared after cryptographic use where practical. Never copy private keys or credentials into chat, logs, QR codes, or public pointers.
 
 ## Security notes
 
