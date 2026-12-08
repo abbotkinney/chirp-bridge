@@ -168,7 +168,8 @@ def main():
     x=s.add_parser("record"); x.add_argument("--pool",required=True); x.add_argument("--amount",required=True,type=float); x.add_argument("--task",default="unspecified"); x.add_argument("--note",default=""); x.set_defaults(fn=record)
     x=s.add_parser("reserve"); x.add_argument("--pool",required=True); x.add_argument("--amount",required=True,type=float); x.add_argument("--task",required=True); x.set_defaults(fn=reserve)
     x=s.add_parser("settle"); x.add_argument("--reservation",required=True); x.add_argument("--action",choices=["consume","release"],required=True); x.set_defaults(fn=settle)
-    x=s.add_parser("report"); x.set_defaults(fn=report)\n    x=s.add_parser("export-status"); x.add_argument("--output",default="dashboard/status.json"); x.set_defaults(fn=export_status)
+    x=s.add_parser("report"); x.set_defaults(fn=report)
+    x=s.add_parser("export-status"); x.add_argument("--output",default="dashboard/status.json"); x.set_defaults(fn=export_status)
     x=s.add_parser("disable"); x.add_argument("--pool",required=True); x.set_defaults(fn=disable)
     a=p.parse_args(); a.fn(a)
 
