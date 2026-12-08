@@ -59,6 +59,7 @@ class MainActivity : Activity() {
             promptPassphrase("Create recovery file") { pass ->
                 try {
                     pendingRecovery = vault.exportRecovery(pass)
+                    pass.fill(0.toChar())
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "application/octet-stream"
@@ -82,7 +83,7 @@ class MainActivity : Activity() {
 
         addText("THE FIRST QUESTS", 14, 0xFFB9A7FF.toInt(), true)
         quest("01", "Give Oscar a birth", "Create a unique signed identity on this device.", true)
-        quest("02", "Prepare a way back home", "Design and test an encrypted recovery export before connecting peers.", false)
+        quest("02", "Prepare a way back home", "Export or restore Oscar using a passphrase-encrypted recovery file.", true)
         quest("03", "Find a doorway", "Pair a trusted computer or approved gateway.", false)
         quest("04", "Meet another Oscar", "Exchange verified public identities with consent.", false)
         quest("05", "Build the constellation", "Discover authorized resources and resilient peers.", false)
