@@ -1,0 +1,25 @@
+[Unit]
+Description=Oscar Dock — local-first, read-only resource console
+After=network.target
+Wants=oscar-dock-backup.timer
+
+[Service]
+Type=simple
+User=oscar
+Group=oscar
+WorkingDirectory=/opt/chirp-bridge
+EnvironmentFile=/etc/oscar-dock.env
+Environment=OSCAR_DOCK_HOST=127.0.0.1
+Environment=OSCAR_DB=/var/lib/oscar-dock/oscar.sqlite3
+ExecStart=/opt/chirp-bridge/scripts/run-oscar-dock.sh
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/oscar-dock
+
+[Install]
+WantedBy=multi-user.target
