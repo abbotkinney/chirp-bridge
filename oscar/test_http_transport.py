@@ -41,7 +41,7 @@ class HttpTransportTests(unittest.TestCase):
         report = self.engine.sync_once()
         self.assertEqual(report.outbound_offered, 1)
         self.assertEqual(self.store_b.pending_inbox()[0]["message_id"], outgoing.message_id)
-        self.assertEqual(len(self.store_a.pending_outbox()), 1)  # proof arrives next pass
+        self.assertEqual(self.store_a.pending_outbox(), [])  # signed proof returned in same exchange
         self.engine.sync_once()
         self.assertEqual(self.store_a.pending_outbox(), [])
 
