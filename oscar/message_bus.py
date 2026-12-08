@@ -178,6 +178,7 @@ class MessageStore:
         row = conn.execute(
             f"SELECT COUNT(*), COALESCE(SUM(size_bytes),0) FROM {table} "
             + ("WHERE delivered_at_ms IS NULL" if table == "message_outbox"
+               else "WHERE sent_at_ms IS NULL" if table == "message_receipts"
                else "WHERE acknowledged_at_ms IS NULL")
         ).fetchone()
         return int(row[0]), int(row[1])
@@ -295,12 +296,13 @@ class MessageStore:
                 signature_b64=self.identity.sign(canonical_bytes(receipt_unsigned)),
             )
             receipt_json = canonical_bytes(receipt.to_dict()).decode("utf-8")
+            receipt_size = len(receipt_json.encode("utf-8"))
+            self._check_capacity(conn, "message_receipts", receipt_size)
             conn.execute(
                 """INSERT INTO message_receipts
                 (message_id,receipt_json,size_bytes,queued_at_ms)
                 VALUES(?,?,?,?)""",
-                (envelope.message_id, receipt_json,
-                 len(receipt_json.encode("utf-8")), now),
+                (envelope.message_id, receipt_json, receipt_size, now),
             )
             conn.commit()
         except sqlite3.IntegrityError as exc:
