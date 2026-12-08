@@ -46,9 +46,26 @@ class HttpTransportTests(unittest.TestCase):
         self.assertEqual(self.store_a.pending_outbox(), [])
 
     def test_bidirectional_exchange(self):
+        self.store_a.enqueue(self.b.peer, {"kind": "hello"})
+        self.engine.sync_once()  # authenticate A to B and establish the peer path
         self.store_b.enqueue(self.a.peer, {"kind": "reply"})
         self.engine.sync_once()
         self.assertEqual(self.store_a.pending_inbox()[0]["payload"]["kind"], "reply")
+
+    def test_unauthenticated_poll_does_not_leak_outbox(self):
+        self.store_b.enqueue(self.a.peer, {"kind": "private-to-a"})
+        from urllib.request import Request, urlopen
+        import json
+        request = Request(
+            self.client.endpoint,
+            data=b'{"protocol":1,"envelopes":[],"delivery_receipts":[]}',
+            headers={"Content-Type":"application/json"},
+            method="POST",
+        )
+        with urlopen(request) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        self.assertEqual(payload["inbound_envelopes"], [])
+        self.assertEqual(len(self.store_b.pending_outbox()), 1)
 
     def test_exact_retry_after_lost_response_is_idempotent(self):
         envelope = self.store_a.enqueue(self.b.peer, {"kind": "retry"})
