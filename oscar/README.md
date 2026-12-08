@@ -56,3 +56,6 @@ Run the trust and message tests with the command above. The message layer uses t
 The receiver creates its signed `durably-stored` receipt in the same SQLite transaction as the inbox insert. Therefore a crash cannot leave an accepted message without a recoverable receipt. Receipts are themselves queued durably and bounded by the same queue limits. A transport must retry until it receives confirmation that a queued receipt was accepted.
 
 The current test adapter simulates a direct peer link between two independent SQLite stores. It validates the sync contract and authenticated acknowledgement flow, but it is not a live network transport. No WebRTC, HTTPS listener, signaling service, relay, peer discovery, NAT traversal, or background sync loop is included yet. Those are replaceable adapter implementations to add only after the contract is tested. Sync never executes message payloads.
+
+
+A sync pass is explicitly invoked and bounded; it does not run a hidden retry loop. The host application decides when to call `sync_once()`, allowing battery, connectivity, and operator policy to govern network activity.
