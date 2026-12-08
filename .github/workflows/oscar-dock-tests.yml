@@ -1,16 +1,27 @@
 name: Oscar Dock tests
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "oscar/**"
+      - "dashboard/**"
+      - "scripts/oscar-*"
+      - "ops/android-termux/**"
+      - "ops/systemd/**"
       - "tests/test_oscar_dock.py"
+      - "docs/OSCAR_DOCK_V1*"
       - ".github/workflows/oscar-dock-tests.yml"
   push:
     branches: [main]
     paths:
       - "oscar/**"
+      - "dashboard/**"
+      - "scripts/oscar-*"
+      - "ops/android-termux/**"
+      - "ops/systemd/**"
       - "tests/test_oscar_dock.py"
+      - "docs/OSCAR_DOCK_V1*"
       - ".github/workflows/oscar-dock-tests.yml"
 
 permissions:
@@ -27,7 +38,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile Oscar modules
-        run: python -m py_compile oscar/oscar.py oscar/dock_runtime.py
+      - name: Compile Oscar modules and scripts
+        run: |
+          python -m py_compile oscar/oscar.py oscar/dock_runtime.py scripts/oscar-backup.py scripts/oscar-watchdog.py
       - name: Test Oscar Dock
         run: python -m unittest discover -s tests -p "test_oscar_dock.py" -v
