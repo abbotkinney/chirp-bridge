@@ -10,7 +10,13 @@ V1 keeps the system deliberately small:
 2. **Application services:** the Rust/Axum daemon, SQLite device registry and local blob storage.
 3. **Network core:** the Rust `cb-router` protocol primitives, with replaceable transport adapters.
 
-See [the V1 foundation specification](docs/V1_THREE_TIER_FOUNDATION.md).
+See [the V1 foundation specification](docs/V1_THREE_TIER_FOUNDATION.md) and the [packet adapter architecture](docs/ADAPTERS.md).
+
+## Packet adapters
+
+The Rust router now has an extensible `crates/cb-router/src/adapters/` module tree. It separates binary frame parsing from application translation and device-specific behavior. The first adapter is a hardware-neutral LED image exchange with a virtual LED device, bidirectional capture/display packet definitions, and human-readable dashboard events. RTT, multi-SDR, discovery and mesh transport adapters have reserved extension points; placeholders are not represented as working hardware drivers.
+
+Keep radio payloads binary. Human-readable events are produced at the dashboard/API boundary. LED image chunks must be sized to the active radio MTU, not the PWA's large blob chunk size.
 
 ## Static PWA
 
