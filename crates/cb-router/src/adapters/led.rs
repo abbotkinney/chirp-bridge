@@ -71,26 +71,38 @@ pub trait LedDevice: Send {
 }
 
 #[derive(Default)]
-pub struct VirtualLedDevice { pub last_meta: Option<FrameBegin>, pub pixels: Vec<u8>, pub received_chunks: u16, pub presented: bool }
+pub struct VirtualLedDevice { pub last_meta: Option<FrameBegin>, pub pixels: Vec<u8>, pub received_chunks: u16, pub presented: bool, pending_chunks: Vec<Option<Vec<u8>>> }
 
 impl LedDevice for VirtualLedDevice {
     fn begin_frame(&mut self, meta: FrameBegin) -> Result<(), &'static str> {
         if meta.total_bytes > 4 * 1024 * 1024 { return Err("frame exceeds 4 MiB virtual-device limit"); }
         self.last_meta = Some(meta); self.pixels.clear(); self.pixels.reserve(meta.total_bytes as usize);
-        self.received_chunks = 0; self.presented = false; Ok(())
+        self.received_chunks = 0; self.presented = false; self.pending_chunks.clear(); Ok(())
     }
     fn write_chunk(&mut self, chunk: FrameChunk<'_>) -> Result<(), &'static str> {
         let meta = self.last_meta.ok_or("frame not initialized")?;
         if chunk.frame_id != meta.frame_id { return Err("frame id mismatch"); }
-        self.pixels.extend_from_slice(chunk.data); self.received_chunks = self.received_chunks.saturating_add(1); Ok(())
+        if usize::from(chunk.count) > meta.total_bytes as usize { return Err("invalid chunk count"); }
+        if self.pending_chunks.is_empty() { self.pending_chunks.resize(usize::from(chunk.count), None); }
+        if self.pending_chunks.len() != usize::from(chunk.count) { return Err("chunk count mismatch"); }
+        let slot = self.pending_chunks.get_mut(usize::from(chunk.index)).ok_or("chunk index out of range")?;
+        if slot.is_some() { return Err("duplicate chunk"); }
+        *slot = Some(chunk.data.to_vec());
+        self.received_chunks = self.pending_chunks.iter().filter(|c| c.is_some()).count() as u16;
+        Ok(())
     }
     fn present(&mut self, frame_id: u16) -> Result<(), &'static str> {
         let meta = self.last_meta.ok_or("frame not initialized")?;
-        if frame_id != meta.frame_id || self.pixels.len() != meta.total_bytes as usize { return Err("incomplete frame"); }
+        if frame_id != meta.frame_id || self.pending_chunks.is_empty() || self.pending_chunks.iter().any(|c| c.is_none()) { return Err("incomplete frame"); }
+        let total: usize = self.pending_chunks.iter().map(|c| c.as_ref().map_or(0, Vec::len)).sum();
+        if total != meta.total_bytes as usize { return Err("frame byte count mismatch"); }
+        self.pixels.clear();
+        for chunk in &self.pending_chunks { self.pixels.extend_from_slice(chunk.as_ref().ok_or("incomplete frame")?); }
         self.presented = true; Ok(())
     }
     fn capture(&mut self) -> Result<(FrameBegin, Vec<u8>), &'static str> {
         let meta = self.last_meta.ok_or("no frame available")?;
+        if !self.presented { return Err("frame not presented"); }
         Ok((meta, self.pixels.clone()))
     }
 }
@@ -134,7 +146,8 @@ mod tests {
     #[test] fn virtual_device_receives_and_captures_image() {
         let m = FrameBegin { format: PixelFormat::Mono1, width: 8, height: 2, frame_id: 7, total_bytes: 2 };
         let mut d = VirtualLedDevice::default(); d.begin_frame(m).unwrap();
-        d.write_chunk(FrameChunk { frame_id: 7, index: 0, count: 1, data: &[0xaa, 0x55] }).unwrap();
+        d.write_chunk(FrameChunk { frame_id: 7, index: 1, count: 2, data: &[0x55] }).unwrap();
+        d.write_chunk(FrameChunk { frame_id: 7, index: 0, count: 2, data: &[0xaa] }).unwrap();
         d.present(7).unwrap();
         assert_eq!(d.capture().unwrap().1, vec![0xaa, 0x55]);
     }
