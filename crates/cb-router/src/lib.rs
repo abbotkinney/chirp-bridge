@@ -1,6 +1,7 @@
 //! Chirp Bridge's fixed header helpers, COBS framing and subject hash.
 pub mod payload;
 pub mod tables;
+pub mod adapters;
 
 pub struct BridgeHeader;
 impl BridgeHeader { pub const SIZE: usize = 13; }
@@ -11,13 +12,22 @@ pub enum MsgKind {
     Text=1, Pointer=2, Want=3, Blob=4, Gps=5, BlobChunk=6, Sync=7, Print=8,
     Sos=9, Wiki=10, MbTiles=11, Crypto=12, Telemetry=13, Bulletin=14,
     Tts=15, Auth=16, Game=17,
+    LedFrameBegin=0x12, LedFrameData=0x13, LedFrameAck=0x14,
+    LedCaptureRequest=0x15, LedCaptureMeta=0x16,
+    ChirpDiscovery=0x17, RttPing=0x18, RttPong=0x19,
+    SdrStatus=0x1a, SdrScan=0x1b, RouteAnnounce=0x1c, LinkQuality=0x1d,
 }
 impl MsgKind {
     pub fn from_u8(v:u8)->Option<Self>{Some(match v{
         1=>Self::Text,2=>Self::Pointer,3=>Self::Want,4=>Self::Blob,5=>Self::Gps,
         6=>Self::BlobChunk,7=>Self::Sync,8=>Self::Print,9=>Self::Sos,10=>Self::Wiki,
         11=>Self::MbTiles,12=>Self::Crypto,13=>Self::Telemetry,14=>Self::Bulletin,
-        15=>Self::Tts,16=>Self::Auth,17=>Self::Game,_=>return None})}
+        15=>Self::Tts,16=>Self::Auth,17=>Self::Game,
+        0x12=>Self::LedFrameBegin,0x13=>Self::LedFrameData,0x14=>Self::LedFrameAck,
+        0x15=>Self::LedCaptureRequest,0x16=>Self::LedCaptureMeta,
+        0x17=>Self::ChirpDiscovery,0x18=>Self::RttPing,0x19=>Self::RttPong,
+        0x1a=>Self::SdrStatus,0x1b=>Self::SdrScan,0x1c=>Self::RouteAnnounce,
+        0x1d=>Self::LinkQuality,_=>return None})}
 }
 pub fn compute_subject_hash(src:u8,dst:u8,body:&[u8])->u64{
     const PRIME:u64=0x0000_0100_0000_01b3;
@@ -48,4 +58,5 @@ pub fn cobs_decode(src:&[u8],dst:&mut[u8])->Option<usize>{
  #[test]fn fnv_vector_is_stable(){assert_eq!(compute_subject_hash(1,3,&[]),0x082f_2507_b4e8_91dd);}
  #[test]fn cobs_round_trip(){for input in [&b""[..],&[1,2,0,3,0,0,4][..],&(1..=254).map(|v|v as u8).collect::<Vec<_>>()[..]]{let mut e=vec![0;input.len()+input.len()/254+3];let n=cobs_encode(input,&mut e).unwrap();let mut d=vec![0;e.len()];let m=cobs_decode(&e[..n],&mut d).unwrap();assert_eq!(&d[..m],input);}}
  #[test]fn game_kind_is_registered(){assert_eq!(MsgKind::from_u8(0x11),Some(MsgKind::Game));}
+ #[test]fn adapter_kinds_are_registered(){assert_eq!(MsgKind::from_u8(0x12),Some(MsgKind::LedFrameBegin));assert_eq!(MsgKind::from_u8(0x19),Some(MsgKind::RttPong));}
 }
