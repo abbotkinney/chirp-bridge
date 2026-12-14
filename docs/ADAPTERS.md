@@ -51,6 +51,19 @@ Pixel formats initially defined: Mono1, Gray4 and RGB565. A concrete LED panel d
 
 These values are allocated in the Rust `MsgKind` enum and have basic human-readable diagnostics where applicable. They are not yet complete application protocols or claims of working radio drivers. Define exact payload layouts and limits before enabling transmission.
 
+### Existing RTT-Ping Site Agent integration
+
+The local Axum daemon has a separate, authenticated application-API adapter
+for an existing RTT-Ping Site Agent. It proxies capabilities, status, bounded
+receive-only IQ sessions and the binary CU8 stream. The site-agent bearer token
+stays server-side; browser calls require a registered Chirp Bridge device token.
+
+This HTTP integration does **not** assign payload layouts to the reserved
+`0x18`–`0x1B` radio message kinds and does not serialize JSON onto LoRa.
+Those packet kinds remain placeholders until their independent binary payload
+contracts and golden vectors are defined. The bridge intentionally does not
+proxy RF transmit commands in this integration.
+
 ## Next adapter modules
 
 - `sdr/`: multi-SDR device discovery, tuning, sample-rate/gain control, health and spectrum observations. Keep vendor-specific drivers behind a common capability interface.
