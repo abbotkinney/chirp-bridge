@@ -1,6 +1,6 @@
 # Integrated software path: Canoe, Chirp Bridge, RTT-Ping and Ghost-SDR
 
-**Status:** interfaces are merged into their respective repositories; end-to-end operation is not yet declared green because Chirp Bridge's current GitHub Actions runs have failed and the available job-log endpoint returned missing log artifacts.
+**Status:** interfaces are merged into their respective repositories; end-to-end operation is not yet declared green. Current Chirp Bridge GitHub Actions failures show runner_name empty and zero executed steps across Rust, PWA and mirror jobs. This points to a job-start/runner assignment failure before repository commands ran, not evidence of a Rust compile or test failure. The code-level result is therefore unknown until a runner executes the workflows.
 
 ## Canonical ownership
 
