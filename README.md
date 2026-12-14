@@ -37,6 +37,30 @@ cargo run -p cb-daemon
 
 The default listener is port 8080. Keep secrets private. This is a local development baseline, not a hardened public deployment.
 
+### Optional RTT-Ping SDR Site Agent adapter
+
+The local daemon can proxy an existing RTT-Ping Site Agent without exposing its
+bearer token to the browser. Configure both server-side variables:
+
+- `RTTPING_AGENT_URL`: the agent's HTTPS base URL (plain HTTP is accepted only
+  for loopback development).
+- `RTTPING_AGENT_TOKEN`: the per-site agent bearer token.
+
+When both are absent, the SDR routes return `503 Service Unavailable`. When
+configured, registered Chirp Bridge devices can use:
+
+- `GET /api/sdr/capabilities`
+- `GET /api/sdr/status`
+- `POST /api/sdr/iq/sessions` with `duration_s` from 0.5 to 30 seconds
+- `GET /api/sdr/iq/sessions/{id}`
+- `GET /api/sdr/iq/sessions/{id}/stream` (binary CU8 IQ)
+- `DELETE /api/sdr/iq/sessions/{id}`
+
+These are local application API routes, not new RF message kinds. The adapter
+preserves binary IQ bytes and the upstream sample/frequency headers. It does
+not proxy RF transmit or the RTT-Ping transmit command; those remain subject
+to the separate site-operator authorization controls.
+
 ## $0 operating rule
 
 No paid Render services, paid disks, paid sandboxes, trial-credit hosting, automatic upgrades or overages. Keep cloud features within free quotas and pause them when a quota is exhausted. Local functionality should remain usable.
