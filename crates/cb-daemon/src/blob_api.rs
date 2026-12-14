@@ -70,7 +70,7 @@ impl BlobState {
         Some(self.directory.join(hex.to_ascii_lowercase()))
     }
 
-    fn valid_device_token(&self, headers: &HeaderMap) -> bool {
+    pub fn valid_device_token(&self, headers: &HeaderMap) -> bool {
         let Some(token) = bearer(headers) else { return false };
         let Ok(conn) = self.db() else { return false };
         let digest = hash_secret(token);
