@@ -8,5 +8,18 @@ In the eventual PRINT handler, resolve the authorized blob, call `cb_daemon::esc
 ## MBTiles integration
 Call `cb_daemon::mbtiles::init_mbtiles("offline.mbtiles")` during startup. Add a bounded `GET /tiles/{z}/{x}/{y}` route before the PWA fallback, return 404 for invalid/missing tiles, set Content-Length and Connection: close, and detect PNG/JPEG/WebP from the tile bytes. This HTTP route is not yet wired into a server in this scaffold.
 
+## RTT-Ping Site Agent API adapter
+
+The optional `sdr_agent` module proxies an already-running RTT-Ping Site Agent.
+Set `RTTPING_AGENT_URL` and `RTTPING_AGENT_TOKEN` on the daemon host. The
+agent URL must use HTTPS, except for loopback-only HTTP development. The
+browser never receives the site-agent token; each local request must present
+a registered Chirp Bridge device token.
+
+Only capabilities, status, bounded receive-only IQ session lifecycle and
+binary IQ streaming are proxied. RF transmit/ping is deliberately not exposed
+through this bridge API. This adapter does not alter ChirpFrame or the RTT-Ping
+25-byte authenticated RF frame.
+
 ## Protocol boundary
 The router registers KIND.GAME = 0x11. The PWA implementation and transport frame integration are tracked separately; Pong snapshots should be restricted to low-latency transports, not LoRa.
