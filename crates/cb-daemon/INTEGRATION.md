@@ -23,3 +23,25 @@ through this bridge API. This adapter does not alter ChirpFrame or the RTT-Ping
 
 ## Protocol boundary
 The router registers KIND.GAME = 0x11. The PWA implementation and transport frame integration are tracked separately; Pong snapshots should be restricted to low-latency transports, not LoRa.
+
+
+## Binary UDP application transport
+
+The `udp_api` module is a separate application transport. It sends and
+receives one raw datagram containing the existing opaque Chirp Bridge frame;
+it does not add a new wire header, parse application payloads, or serialize
+JSON onto the radio/application frame.
+
+- Default bind: `127.0.0.1:8766`.
+- Optional exact peer: `CHIRP_UDP_PEER=IP:port`.
+- A non-loopback bind requires the peer allowlist.
+- Datagrams are bounded to 1200 bytes and require a 13-byte minimum.
+- HTTP routes require a registered device bearer token.
+- UDP itself is unauthenticated; restrict it to loopback or a trusted peer.
+
+For a synthetic software test, Ghost-SDR's
+`chirpOS.lab.transports.ghost_css_udp_echo` accepts one datagram, encodes and
+decodes it using the GCS1/SF10 software codec, verifies byte equality, and
+echoes the original bytes. The echo service is loopback by default and
+requires an exact peer allowlist for non-loopback binding. This is not a
+physical modem or RF validation.

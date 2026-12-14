@@ -63,6 +63,47 @@ preserves binary IQ bytes and the upstream sample/frequency headers. It does
 not proxy RF transmit or the RTT-Ping transmit command; those remain subject
 to the separate site-operator authorization controls.
 
+
+### Binary UDP frame adapter
+
+The daemon also exposes a device-token-authenticated HTTP boundary for one
+configured UDP peer. The HTTP body is the raw existing 13-byte-header
+Chirp Bridge frame (or the existing 19-byte RP13E frame); it is not JSON and
+is not wrapped in a new radio message. Datagrams are limited to 1200 bytes.
+
+Configure the daemon:
+
+```sh
+export CHIRP_UDP_BIND="127.0.0.1:8766"
+export CHIRP_UDP_PEER="127.0.0.1:8767"
+```
+
+Routes:
+
+- `GET /api/udp/status`
+- `POST /api/udp/send` with `application/octet-stream`
+- `GET /api/udp/receive` (one datagram, or 204 after 25 seconds)
+
+For a local software-only synthetic modulation round trip, run Ghost-SDR's
+echo service on the peer port:
+
+```sh
+python -m chirpOS.lab.transports.ghost_css_udp_echo \
+  --host 127.0.0.1 --port 8767 --peer 127.0.0.1:8766 --verbose
+```
+
+Chirp Bridge sends the opaque frame to Ghost-SDR; Ghost-SDR converts it to
+synthetic SF10 complex-IQ samples, decodes those samples, verifies the exact
+source bytes, and returns the same datagram. This proves a software
+modulation/transport loop only. It is not Semtech LoRa, an RF receiver, or an
+over-the-air radio link.
+
+For non-loopback binds, set an exact `CHIRP_UDP_PEER`; the Ghost-SDR echo
+also requires an exact `--peer`. UDP is not cryptographically authenticated.
+Use loopback or a trusted network. The HTTP endpoints require a registered
+Chirp Bridge device token. The browser cannot select arbitrary UDP destinations.
+No RF transmit or privileged radio operation is exposed.
+
 ## $0 operating rule
 
 No paid Render services, paid disks, paid sandboxes, trial-credit hosting, automatic upgrades or overages. Keep cloud features within free quotas and pause them when a quota is exhausted. Local functionality should remain usable.
