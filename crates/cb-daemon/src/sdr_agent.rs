@@ -3,14 +3,14 @@
 //! The browser talks only to Chirp Bridge. Site-agent credentials remain on
 //! this server and are never returned to the client. IQ stays binary; this
 //! adapter does not translate or reframe the RF engine's 25-byte RTT-Ping MAC.
-use std::{env, io, time::Duration};
+use std::{env, future::ready, io, time::Duration};
 
 use axum::{
     body::Body,
     extract::{Path, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{get, post},
     Json, Router,
 };
 use futures_util::TryStreamExt;
@@ -220,13 +220,26 @@ async fn stream_iq_session(
     let format = upstream.headers().get("x-iq-format").cloned();
     let sample_rate = upstream.headers().get("x-iq-sample-rate").cloned();
     let frequency = upstream.headers().get("x-iq-center-frequency-hz").cloned();
-    let stream = upstream.bytes_stream().map_err(|error| {
-        io::Error::new(io::ErrorKind::Other, format!("SDR IQ stream failed: {error}"))
-    });
+    let max_bytes = upstream.headers().get("x-iq-max-bytes")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(64 * 1024 * 1024)
+        .min(64 * 1024 * 1024);
+    let stream = upstream.bytes_stream()
+        .map_err(|error| io::Error::new(io::ErrorKind::Other, format!("SDR IQ stream failed: {error}")))
+        .try_scan(0u64, move |total, chunk| {
+            *total = total.saturating_add(chunk.len() as u64);
+            if *total > max_bytes {
+                ready(Err(io::Error::new(io::ErrorKind::Other, "SDR IQ stream exceeded its advertised byte budget")))
+            } else {
+                ready(Ok(Some(chunk)))
+            }
+        });
     let mut builder = Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, "application/octet-stream")
-        .header(header::CACHE_CONTROL, "no-store");
+        .header(header::CACHE_CONTROL, "no-store")
+        .header("x-iq-max-bytes", max_bytes.to_string());
     if let Some(value) = format { builder = builder.header("x-iq-format", value); }
     if let Some(value) = sample_rate { builder = builder.header("x-iq-sample-rate", value); }
     if let Some(value) = frequency { builder = builder.header("x-iq-center-frequency-hz", value); }
