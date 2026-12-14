@@ -3,6 +3,7 @@ use std::{env, net::SocketAddr, path::PathBuf};
 
 use cb_daemon::blob_api::{router, BlobState};
 use cb_daemon::sdr_agent::{router as sdr_router, SdrAgentState};
+use cb_daemon::udp_api::{router as udp_router, UdpState};
 use tower_http::services::ServeDir;
 
 #[tokio::main]
@@ -25,8 +26,11 @@ async fn main() {
     state.initialize().expect("initialize device identity store");
     let sdr_state = SdrAgentState::from_env(state.clone())
         .expect("configure RTT-Ping Site Agent URL/token together; use HTTPS except for loopback");
+    let udp_state = UdpState::from_env(state.clone()).await
+        .expect("configure CHIRP_UDP_BIND and, for non-loopback binds, CHIRP_UDP_PEER");
     let app = router(state.clone())
         .merge(sdr_router(sdr_state))
+        .merge(udp_router(udp_state))
         .fallback_service(ServeDir::new("client").append_index_html_on_directories(true));
 
     let listener = tokio::net::TcpListener::bind(bind).await.expect("bind daemon listener");
