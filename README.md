@@ -39,8 +39,10 @@ The default listener is port 8080. Keep secrets private. This is a local develop
 
 ### Optional RTT-Ping SDR Site Agent adapter
 
-The local daemon can proxy an existing RTT-Ping Site Agent without exposing its
-bearer token to the browser. Configure both server-side variables:
+The local daemon can proxy one configured RTT-Ping Site Agent without exposing its
+bearer token to the browser. Multi-site catalog resolution and per-site credential
+selection belong in the Ghost-SDR Node Runtime integration that follows. Configure
+both server-side variables:
 
 - `RTTPING_AGENT_URL`: the agent's HTTPS base URL (plain HTTP is accepted only
   for loopback development).
