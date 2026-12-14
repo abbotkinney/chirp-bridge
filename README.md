@@ -111,3 +111,7 @@ No paid Render services, paid disks, paid sandboxes, trial-credit hosting, autom
 ## Version 2
 
 The future V2 roadmap is provider-independent source mirrors, interchangeable backend providers, Iroh/libp2p transport adapters and IPFS/Kubo/Helia content distribution. Those are intentionally not V1 dependencies.
+
+## Cross-repository integration map
+
+The current ownership boundaries, exact binary/UDP handoff, RTT-Ping receive path, Ghost-SDR synthetic CSS path, local environment variables, limitations and completion gates are maintained in [docs/INTEGRATED-SOFTWARE-PATH.md](docs/INTEGRATED-SOFTWARE-PATH.md).
