@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Phonecian Network Observatory</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#142238;--line:#2b405c;--muted:#a5b6cb;--mint:#76e4c4;--amber:#ffd080;--red:#ff8b8b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#203b55 0,#0b1220 60%);color:#edf5ff;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:24px 16px 60px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:clamp(1.8rem,6vw,3rem);letter-spacing:-.045em;margin:0}h1 span{color:var(--mint)}h2{font-size:1.05rem;margin:0 0 12px}
+.sub,.muted,small{color:var(--muted)}.tag{border:1px solid var(--line);padding:6px 11px;border-radius:99px;color:var(--amber);font-size:.8rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:22px 0}
+.card{background:linear-gradient(145deg,#192b43,#111d30);border:1px solid var(--line);border-radius:17px;padding:16px;min-width:0}
+.k{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.09em}.v{font-size:1.8rem;font-weight:750;margin-top:4px}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
+button,.file{display:inline-block;background:#17434b;color:#e2fff7;border:1px solid #39877d;border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer}
+input{max-width:100%}.notice{border-left:3px solid var(--amber);background:#2b281e;padding:12px 14px;border-radius:9px;color:#f5e3bd;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+.wrap{overflow-x:auto}.state{display:inline-block;border-radius:99px;padding:3px 8px;font-size:.75rem;border:1px solid var(--line);white-space:nowrap}
+.live{color:var(--mint)}.warn{color:var(--amber)}.bad{color:var(--red)}code{overflow-wrap:anywhere}
+.route{padding:12px 0;border-top:1px solid var(--line)}.route:first-child{border-top:0}
+footer{margin-top:22px;color:var(--muted);font-size:.83rem}
+@media(max-width:560px){main{padding:18px 12px 44px}.card{padding:13px}table{min-width:780px}}
+</style></head><body><main>
+<header><div><h1>Phonecian <span>Observatory</span></h1><div class="sub">Whole-platform map · evidence before assumptions</div></div><span class="tag" id="status">NO SNAPSHOT LOADED</span></header>
+<div class="notice"><strong>Important:</strong> This page is a local snapshot viewer, not a live network scanner or backend. It never guesses IP addresses. Load an operator-exported JSON file to see what has actually been observed.</div>
+<div class="toolbar"><label class="file">Load telemetry JSON <input id="file" type="file" accept="application/json,.json" hidden></label><button id="clear" type="button">Clear snapshot</button><span class="muted" id="stamp">No evidence loaded</span></div>
+<section class="grid">
+<div class="card"><div class="k">Inventory records</div><div class="v" id="total">—</div></div>
+<div class="card"><div class="k">Verified live</div><div class="v live" id="live">—</div></div>
+<div class="card"><div class="k">Configured / deployed</div><div class="v" id="configured">—</div></div>
+<div class="card"><div class="k">Unknown / missing</div><div class="v warn" id="unknown">—</div></div>
+<div class="card"><div class="k">Budget ceiling</div><div class="v">$0</div><small>Paid resources blocked by policy</small></div>
+</section>
+<section class="card"><h2>Infrastructure map</h2><p class="muted">Each row is one evidenced resource. Public/private IPs appear only if the source explicitly supplied them.</p><div class="wrap"><table><thead><tr><th>Layer</th><th>Name</th><th>State</th><th>Provider / host</th><th>Domain / endpoint</th><th>Public IP</th><th>Private IP</th><th>Last observed</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="muted">Load a telemetry JSON snapshot to populate the map.</td></tr></tbody></table></div></section>
+<section class="card" style="margin-top:12px"><h2>Connection and proof ledger</h2><p class="muted">A connection is verified only when a trusted handshake and signed message receipt are present.</p><div id="proofs" class="muted">No connection evidence loaded.</div></section>
+<section class="card" style="margin-top:12px"><h2>Repeatable goal: One node. One connection. One proof.</h2><ol><li>Two enrolled nodes send fresh signed heartbeats.</li><li>They complete an authenticated challenge.</li><li>Node A sends a 1 KiB signed message.</li><li>Node B verifies it and returns a signed receipt.</li><li>Node A verifies the receipt; actual route and latency are recorded.</li></ol><p id="goal" class="warn">NOT YET PROVEN — no verified two-node receipt in this snapshot.</p></section>
+<footer>Phonecian Observatory v1 · local-only · no analytics · no network calls · no credentials stored · unknown is not zero.</footer>
+</main><script>
+const $=id=>document.getElementById(id);
+const states=["verified_live","deployed_unverified","configured_only","not_present","unknown"];
+function safe(v){return v===null||v===undefined||v===""?"Unknown":String(v)}
+function render(d){
+ if(!d||d.schema_version!==1||!d.policy||d.policy.budget_ceiling_usd!==0||!Array.isArray(d.inventory))throw Error("Invalid snapshot or non-zero budget policy");
+ const items=d.inventory;
+ $("total").textContent=items.length;
+ $("live").textContent=items.filter(x=>x.state==="verified_live").length;
+ $("configured").textContent=items.filter(x=>["configured_only","deployed_unverified"].includes(x.state)).length;
+ $("unknown").textContent=items.filter(x=>["unknown","not_present"].includes(x.state)).length;
+ $("status").textContent="SNAPSHOT LOADED";
+ $("stamp").textContent="Generated: "+safe(d.generated_at)+" · ID: "+safe(d.snapshot_id);
+ $("rows").replaceChildren();
+ for(const x of items){
+  if(!states.includes(x.state))throw Error("Unsupported evidence state: "+safe(x.state));
+  const tr=document.createElement("tr");
+  const vals=[safe(x.layer),safe(x.name),x.state,safe(x.provider||x.host),safe(x.domain||x.endpoint),safe(x.public_ip),safe(x.private_ip),safe(x.observed_at)];
+  vals.forEach((v,i)=>{const td=document.createElement("td");if(i===2){const s=document.createElement("span");s.className="state "+(x.state==="verified_live"?"live":(["unknown","not_present"].includes(x.state)?"warn":""));s.textContent=v;td.append(s)}else td.textContent=v;tr.append(td)});
+  $("rows").append(tr);
+ }
+ const conns=Array.isArray(d.connections)?d.connections:[];
+ $("proofs").replaceChildren();
+ if(!conns.length){$("proofs").textContent="No connection evidence loaded."; }
+ else for(const c of conns){const el=document.createElement("div");el.className="route";el.textContent=[safe(c.from_node)+" → "+safe(c.to_node), "route: "+safe(c.route_type), "result: "+safe(c.result), "latency: "+safe(c.latency_ms)+" ms", "receipt: "+safe(c.receipt_digest), "observed: "+safe(c.observed_at)].join(" · ");$("proofs").append(el)}
+ const passed=conns.some(c=>c.result==="verified"&&c.signature_verified===true&&c.receipt_verified===true&&c.message_bytes>=1024&&c.receipt_digest&&c.route_type&&c.latency_ms!==null&&c.latency_ms!==undefined);
+ $("goal").textContent=passed?"EVIDENCE FOUND — inspect the verified connection record above.":"NOT YET PROVEN — no connection record contains a verified signed message and receipt.";
+ $("goal").className=passed?"live":"warn";
+}
+$("file").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{render(JSON.parse(await f.text()))}catch(err){$("status").textContent="SNAPSHOT REJECTED";$("stamp").textContent=err.message}});
+$("clear").addEventListener("click",()=>{location.reload()});
+</script></body></html>
