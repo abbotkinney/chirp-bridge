@@ -10,7 +10,7 @@ axum = "0.7"
 image = { version = "0.24", default-features = false, features = ["png", "jpeg", "webp"] }
 rusqlite = { version = "0.31", features = ["bundled"] }
 subtle = "2.6"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "fs", "io-util"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "fs", "io-util", "time"] }
 tower-http = { version = "0.5", features = ["fs"] }
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
